@@ -1,0 +1,6 @@
+node_modules/
+dist/
+.artifacts/
+.venv-deploy/
+.DS_Store
+*.local
