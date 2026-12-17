@@ -1,4 +1,4 @@
-import { Clapperboard, MessagesSquare, Send } from "lucide-vue-next";
+import { Clapperboard, Eye, MessagesSquare, Send } from "lucide-vue-next";
 
 export interface Product {
   slug: string;
@@ -8,7 +8,7 @@ export interface Product {
   tagline: string;
   description: string;
   longDescription: string;
-  tone: "orange" | "blue" | "green";
+  tone: "orange" | "blue" | "green" | "violet";
   status: string;
   icon: typeof Send;
   tags: string[];
@@ -68,8 +68,33 @@ export const products: Product[] = [
     ],
   },
   {
-    slug: "chatinsight",
+    slug: "quicklook-fast",
     index: "03",
+    name: "QuickLook Fast",
+    englishName: "QUICK FILE PREVIEW",
+    tagline: "按下空格，文件一眼看见。",
+    description:
+      "选中文件或文件夹，快速查看文档、图片、压缩包等内容，预览优先在本机完成。",
+    longDescription:
+      "QuickLook Fast 是一款本地优先的跨平台文件预览工具。完成系统接入后，选中文件按空格即可预览；文档、图片、音视频、压缩包和更多格式都能在一个窗口中查看。也可以直接选择或拖入文件，减少来回打开应用的等待。",
+    tone: "violet",
+    status: "LOCAL FIRST / DESKTOP",
+    icon: Eye,
+    tags: ["空格预览", "多格式", "本地优先"],
+    signals: [
+      { value: "SPACE", label: "QUICK LOOK" },
+      { value: "MULTI", label: "FORMATS" },
+      { value: "LOCAL", label: "PREVIEW" },
+    ],
+    points: [
+      { label: "选中文件", value: "文件管理器、窗口选择或拖放" },
+      { label: "按键预览", value: "空格打开，再按一次收起" },
+      { label: "查看更多", value: "文档、图片、压缩包与更多格式" },
+    ],
+  },
+  {
+    slug: "chatinsight",
+    index: "04",
     name: "ChatInsight",
     englishName: "GROUP CHAT REPORT",
     tagline: "把群聊，读成一份好看的日报。",

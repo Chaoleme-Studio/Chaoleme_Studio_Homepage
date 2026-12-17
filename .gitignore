@@ -2,5 +2,9 @@ node_modules/
 dist/
 .artifacts/
 .venv-deploy/
+__pycache__/
 .DS_Store
 *.local
+.dev.vars*
+!.dev.vars.example
+.wrangler/

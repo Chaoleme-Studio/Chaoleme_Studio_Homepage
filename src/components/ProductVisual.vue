@@ -11,7 +11,7 @@ import {
 } from "lucide-vue-next";
 
 defineProps<{
-  type: "chaoleme" | "pubflow" | "chatinsight";
+  type: "chaoleme" | "pubflow" | "quicklook-fast" | "chatinsight";
   compact?: boolean;
 }>();
 
@@ -113,6 +113,26 @@ const chartBar = "flex-1 bg-[#55be6f] opacity-75";
         <div class="relative mt-6 flex min-h-[42px] w-full items-center justify-center gap-2 overflow-hidden bg-[#111] text-[11px] font-bold text-white">
           <Send :size="14" /> 发布到 3 个平台
           <i class="absolute top-0 bottom-0 left-0 w-[36%] bg-(--tone,var(--app-primary)) opacity-[.24]" />
+        </div>
+      </div>
+    </template>
+
+    <template v-else-if="type === 'quicklook-fast'">
+      <div :class="windowBar">
+        <span :class="windowDot" /><span :class="windowDot" /><span :class="windowDot" />
+        <small :class="windowTag">QUICK FILE PREVIEW / LOCAL FIRST</small>
+      </div>
+      <div class="grid min-h-[402px] content-center gap-4 bg-[radial-gradient(circle_at_75%_20%,var(--tone-soft),transparent_55%)] p-6 max-[800px]:min-h-[320px] max-[520px]:p-3.5">
+        <img
+          class="block w-full rounded-lg border border-line-strong shadow-[0_20px_45px_rgba(20,20,30,.15)]"
+          src="/images/quicklook-preview.png"
+          alt=""
+          width="2160"
+          height="1520"
+          loading="lazy"
+        />
+        <div class="flex items-center justify-between gap-3 font-mono text-[8px] tracking-[.08em] text-muted">
+          <span>FILE PREVIEW / DESKTOP</span><span>SPACE TO PREVIEW</span>
         </div>
       </div>
     </template>

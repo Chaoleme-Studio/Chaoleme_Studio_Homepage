@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import {
-  AlertTriangle,
   ArrowDown,
   ArrowRight,
   ArrowUpRight,
@@ -13,14 +12,13 @@ import {
   MousePointer2,
   MoveRight,
   Play,
-  RefreshCw,
   Scissors,
   Send,
   ShieldCheck,
   Sparkles,
-  Terminal,
 } from "lucide-vue-next";
 import { onBeforeUnmount, onMounted, ref } from "vue";
+import FeaturedCarousel from "../components/FeaturedCarousel.vue";
 
 const heroRef = ref<HTMLElement | null>(null);
 let observer: IntersectionObserver | undefined;
@@ -64,9 +62,6 @@ const pcardLink = "group mt-[26px] inline-flex items-center gap-2 text-[13px] fo
 const pcardLinkIcon = "transition-transform duration-200 group-hover:translate-x-[3px] group-hover:-translate-y-[3px]";
 const pcardGrid = "grid items-center p-[46px] max-[1000px]:grid-cols-1 max-[1000px]:gap-[30px] max-[1000px]:p-8 max-[560px]:gap-[26px] max-[560px]:p-6";
 
-/* 首页 hero console 公共 */
-const consoleMono = "font-mono text-[7px] tracking-[.08em] text-muted";
-
 /* hero meta 单元格 */
 const heroMetaCell = "grid min-h-[68px] content-center border-r border-line px-5 py-[13px] max-[800px]:border-b max-[800px]:pl-3 max-[520px]:border-r-0";
 </script>
@@ -90,7 +85,7 @@ const heroMetaCell = "grid min-h-[68px] content-center border-r border-line px-5
       </div>
 
       <div
-        class="page-container relative z-[2] grid min-h-[calc(100svh-var(--header-height))] grid-cols-[minmax(0,1.05fr)_minmax(410px,.95fr)] grid-rows-[1fr_auto] items-center gap-x-[7vw] gap-y-[50px] pt-[9vh] pb-6 max-[1100px]:grid-cols-1 max-[1100px]:pt-16 max-[800px]:gap-10 max-[800px]:pt-[55px] max-[520px]:pt-[42px]"
+        class="page-container relative z-[2] grid min-h-[calc(100svh-var(--header-height))] grid-cols-[minmax(0,1.05fr)_minmax(410px,.95fr)] grid-rows-[1fr_auto] items-center gap-x-[7vw] gap-y-[50px] pt-[9vh] pb-6 max-[1100px]:grid-cols-1 max-[1100px]:grid-rows-[auto_auto_auto] max-[1100px]:gap-y-10 max-[1100px]:pt-16 max-[800px]:gap-10 max-[800px]:pt-[55px] max-[520px]:pt-[42px]"
       >
         <div class="max-w-[780px] max-[1100px]:max-w-[850px]">
           <div class="mono-label hero-entrance" style="--delay: 20ms">
@@ -113,69 +108,7 @@ const heroMetaCell = "grid min-h-[68px] content-center border-r border-line px-5
           </div>
         </div>
 
-        <!-- PubFlow 调度控制台 -->
-        <div
-          class="hero-entrance relative mb-[18px] min-h-[420px] self-end overflow-hidden rounded-[20px] border border-line-strong bg-[linear-gradient(180deg,color-mix(in_srgb,var(--app-primary)_6%,transparent),transparent_26%),color-mix(in_srgb,var(--app-panel)_88%,transparent)] shadow-[0_44px_90px_color-mix(in_srgb,var(--app-primary)_11%,rgba(18,20,30,.2)),inset_0_1px_0_color-mix(in_srgb,#fff_55%,transparent)] backdrop-blur-[16px] backdrop-saturate-[1.25] before:pointer-events-none before:absolute before:inset-0 before:bg-[linear-gradient(128deg,var(--app-sheen),transparent_36%)] before:content-[''] max-[1100px]:w-[min(100%,720px)] max-[800px]:mb-0 max-[800px]:min-h-0"
-          style="--delay: 150ms"
-        >
-          <div class="relative z-[1] flex h-[46px] items-center justify-between rounded-t-[20px] border-b border-line px-4 font-mono text-[9px] font-bold tracking-[.12em]">
-            <span>PUBFLOW / DISPATCH MONITOR</span>
-            <small class="flex items-center gap-1.5 text-[8px] text-[#e74b61]"><i class="h-[5px] w-[5px] rounded-full bg-[#e74b61] shadow-[0_0_0_4px_rgba(231,75,97,.12)]" /> 01 EXCEPTION</small>
-          </div>
-
-          <div class="relative z-[1] grid min-h-[98px] grid-cols-[1.15fr_.55fr_1fr] border-b border-line max-[800px]:grid-cols-[1fr_.65fr]">
-            <div class="flex items-center gap-3 border-r border-line px-4 py-[15px] max-[520px]:p-3">
-              <div class="grid h-[42px] w-[42px] shrink-0 place-items-center rounded-[10px] bg-[#161823] text-white"><Play :size="17" fill="currentColor" /></div>
-              <div class="grid content-center gap-1">
-                <span :class="consoleMono">CHANNEL / DY</span>
-                <strong class="text-sm">抖音</strong>
-              </div>
-            </div>
-            <div class="grid content-center gap-1 border-r border-line px-4 py-[15px] max-[800px]:border-r-0 max-[520px]:p-3">
-              <span :class="consoleMono">RESULT</span>
-              <strong class="text-lg leading-none text-[#e74b61]">失败</strong>
-              <small class="font-mono text-[7px] tracking-[.08em] text-[#e74b61]">FAILED</small>
-            </div>
-            <div class="grid content-center gap-1 px-4 py-[15px] max-[800px]:col-span-full max-[800px]:border-t max-[800px]:border-line max-[520px]:p-3">
-              <span :class="consoleMono">RUN / PF—260713—042</span>
-              <div class="relative mx-0.5 mt-[7px] mb-[3px] flex justify-between before:absolute before:top-1 before:right-1 before:left-1 before:h-px before:bg-line-strong before:content-['']">
-                <i class="relative z-[1] h-[9px] w-[9px] rounded-full border-2 border-panel bg-[#55be6f] shadow-[0_0_0_1px_#55be6f]" />
-                <i class="relative z-[1] h-[9px] w-[9px] rounded-full border-2 border-panel bg-[#55be6f] shadow-[0_0_0_1px_#55be6f]" />
-                <i class="relative z-[1] h-[9px] w-[9px] rounded-full border-2 border-panel bg-[#e74b61] shadow-[0_0_0_1px_#e74b61,0_0_0_5px_rgba(231,75,97,.1)]" />
-                <i class="relative z-[1] h-[9px] w-[9px] rounded-full border-2 border-panel bg-line-strong shadow-[0_0_0_1px_var(--app-border-strong)]" />
-              </div>
-              <small :class="consoleMono">2 / 4 STEPS</small>
-            </div>
-          </div>
-
-          <div class="relative z-[1] grid min-h-[42px] grid-cols-[20px_1fr_auto] items-center gap-2 border-b border-line bg-[color-mix(in_srgb,var(--app-primary)_5%,transparent)] px-4 max-[520px]:px-3">
-            <Terminal :size="14" class="text-primary" />
-            <span class="text-[10px] font-[680]">已发送填充指令</span>
-            <small class="font-mono text-[7px] tracking-[.06em] text-muted max-[800px]:hidden">AUTOFILL COMMAND SENT · 20:42:16</small>
-          </div>
-
-          <div class="relative z-[1] grid min-h-[174px] grid-cols-[38px_minmax(0,1fr)_auto] items-start gap-[13px] px-[17px] py-5 max-[800px]:min-h-[190px] max-[800px]:grid-cols-[38px_minmax(0,1fr)] max-[520px]:gap-2.5 max-[520px]:px-3 max-[520px]:py-4">
-            <div class="grid h-[38px] w-[38px] place-items-center rounded-[10px] bg-[rgba(231,75,97,.12)] text-[#e74b61]"><AlertTriangle :size="18" /></div>
-            <div class="grid min-w-0 gap-2">
-              <span class="font-mono text-[7px] font-[750] tracking-[.1em] text-[#e74b61]">AUTOMATION EXCEPTION / ACCOUNT POLICY</span>
-              <strong class="max-w-[400px] text-sm leading-[1.55] max-[800px]:text-xs">未检测到「企业号」发布权限，请先在账号设置中开通</strong>
-              <code class="w-max max-w-full overflow-hidden rounded-r-lg border-l-2 border-[#e74b61] bg-[rgba(231,75,97,.08)] px-[9px] py-[7px] font-mono text-[8px] text-ellipsis whitespace-nowrap text-muted">ENTERPRISE_ACCOUNT_REQUIRED</code>
-            </div>
-            <button
-              type="button"
-              class="grid min-h-[54px] min-w-[54px] cursor-pointer place-items-center rounded-[10px] border border-line-strong bg-panel text-muted max-[800px]:col-start-2 max-[800px]:flex max-[800px]:min-h-8 max-[800px]:items-center max-[800px]:justify-center max-[800px]:gap-[7px]"
-              aria-label="重试这个任务"
-              disabled
-            >
-              <RefreshCw :size="14" />
-              <span class="font-mono text-[6px] tracking-[.08em]">RETRY</span>
-            </button>
-          </div>
-
-          <div class="flex min-h-[42px] items-center justify-around px-2.5 font-mono text-[7px] tracking-[.08em] text-muted">
-            <span>PF—260713—042</span><span class="max-[520px]:hidden">SHORTS / PUBLISH</span><span>NEEDS ATTENTION</span>
-          </div>
-        </div>
+        <FeaturedCarousel class="hero-entrance relative w-full max-w-[480px] justify-self-end self-center max-[1100px]:max-w-[560px] max-[1100px]:justify-self-start" style="--delay: 150ms" />
 
         <div class="hero-entrance col-span-full grid grid-cols-[repeat(3,minmax(0,1fr))_auto] border-t border-line max-[800px]:mt-2.5 max-[800px]:grid-cols-2 max-[520px]:grid-cols-1" style="--delay: 220ms">
           <div :class="[heroMetaCell, 'pl-0']">
@@ -205,7 +138,7 @@ const heroMetaCell = "grid min-h-[68px] content-center border-r border-line px-5
         <header :class="sectionHeading" data-reveal>
           <div>
             <span class="mono-label">01 / PRODUCTS</span>
-            <h2 :class="sectionH2">三款产品，<br />来自三个真实问题。</h2>
+            <h2 :class="sectionH2">四款产品，<br />来自真实的问题。</h2>
           </div>
           <p :class="sectionP">
             我们不从功能列表开始，而是从一个反复出现的麻烦开始。<br />
@@ -216,7 +149,7 @@ const heroMetaCell = "grid min-h-[68px] content-center border-r border-line px-5
         <div class="mb-[22px] grid grid-cols-4 border-t border-l border-line-strong max-[1100px]:grid-cols-2" data-reveal>
           <div class="grid min-h-[118px] content-between border-r border-b border-line-strong p-[17px] max-[520px]:min-h-[108px] max-[520px]:p-[13px]">
             <span :class="monoTiny">PRODUCTS IN MOTION</span>
-            <strong class="mt-[13px] mb-2.5 text-lg tracking-[-.02em] max-[520px]:text-sm">03</strong>
+            <strong class="mt-[13px] mb-2.5 text-lg tracking-[-.02em] max-[520px]:text-sm">04</strong>
             <small :class="monoTiny">持续演进的产品组合</small>
           </div>
           <div class="grid min-h-[118px] content-between border-r border-b border-line-strong p-[17px] max-[520px]:min-h-[108px] max-[520px]:p-[13px]">
@@ -344,7 +277,47 @@ const heroMetaCell = "grid min-h-[68px] content-center border-r border-line px-5
             </div>
           </article>
 
-          <!-- 03 · ChatInsight — 暖色手账日报 -->
+          <!-- 03 · QuickLook Fast — 本地文件预览 -->
+          <article
+            class="relative isolate overflow-hidden rounded-[24px] border border-[color-mix(in_srgb,var(--tone)_22%,var(--app-border))] bg-[radial-gradient(110%_130%_at_95%_0,rgba(119,100,200,.15),transparent_48%),radial-gradient(80%_100%_at_0_100%,rgba(72,118,255,.07),transparent_48%),var(--app-bg)] max-[560px]:rounded-[20px]"
+            style="--tone: #7764c8; --tone-soft: rgba(119, 100, 200, .13)"
+            data-reveal
+          >
+            <div :class="[pcardGrid, 'grid-cols-[minmax(0,.86fr)_minmax(0,1.14fr)] gap-10']">
+              <div>
+                <div class="flex items-center justify-between gap-3.5">
+                  <span :class="pcardIndex">03 / QUICK FILE PREVIEW</span>
+                  <small :class="pcardStatus"><i :class="pcardStatusDot" /> LOCAL · 本地优先</small>
+                </div>
+                <div class="mt-[22px] flex items-center gap-4 max-[560px]:gap-3">
+                  <img class="h-[58px] w-[58px] shrink-0 rounded-[14px] shadow-[0_8px_20px_rgba(20,20,30,.15)] max-[560px]:h-[48px] max-[560px]:w-[48px]" src="/images/quicklook-icon.png" alt="" width="512" height="512" loading="lazy" />
+                  <h3 :class="[pcardTitle, 'mt-0']">QuickLook Fast</h3>
+                </div>
+                <p :class="pcardTagline">按下空格，文件一眼看见。</p>
+                <p :class="pcardDesc">
+                  文档、图片、压缩包和更多格式，在一个窗口里快速预览。选中文件，按下空格，就能看见内容。
+                </p>
+                <div class="mt-6 flex flex-wrap gap-2">
+                  <span class="rounded-full border border-[color-mix(in_srgb,var(--tone)_24%,var(--app-border))] bg-(--tone-soft) px-[13px] py-[7px] text-xs font-[550]">空格预览</span>
+                  <span class="rounded-full border border-[color-mix(in_srgb,var(--tone)_24%,var(--app-border))] bg-(--tone-soft) px-[13px] py-[7px] text-xs font-[550]">多格式</span>
+                  <span class="rounded-full border border-[color-mix(in_srgb,var(--tone)_24%,var(--app-border))] bg-(--tone-soft) px-[13px] py-[7px] text-xs font-[550]">本地优先</span>
+                </div>
+                <RouterLink :class="[pcardLink, 'pressable']" to="/products/quicklook-fast">
+                  了解 QuickLook Fast <ArrowUpRight :size="15" :class="pcardLinkIcon" />
+                </RouterLink>
+              </div>
+              <div class="rounded-[18px] border border-line-strong bg-panel p-3 shadow-[0_24px_55px_color-mix(in_srgb,var(--tone)_15%,rgba(20,20,30,.12))] max-[560px]:p-2" aria-hidden="true">
+                <div class="grid h-[250px] place-items-center overflow-hidden rounded-[10px] bg-[color-mix(in_srgb,var(--tone)_6%,var(--app-bg))] max-[560px]:h-[190px]">
+                  <img class="block h-full w-full rounded-[8px] object-cover object-top" src="/images/quicklook-preview.png" alt="" width="2160" height="1520" loading="lazy" />
+                </div>
+                <div class="flex items-center justify-between gap-3 px-1 pt-3 font-mono text-[8px] tracking-[.08em] text-muted">
+                  <span>QUICKLOOK FAST / FILE PREVIEW</span><span>SPACE TO PREVIEW</span>
+                </div>
+              </div>
+            </div>
+          </article>
+
+          <!-- 04 · ChatInsight — 暖色手账日报 -->
           <article
             class="relative isolate overflow-hidden rounded-[28px] border border-[color-mix(in_srgb,var(--tone)_20%,var(--app-border))] bg-[radial-gradient(90%_130%_at_0_0,color-mix(in_srgb,var(--tone)_12%,transparent),transparent_50%),color-mix(in_srgb,#ff9e2c_6%,var(--app-panel))] max-[560px]:rounded-[22px]"
             style="--tone: #2f9e6b; --tone-soft: rgba(47, 158, 107, .13)"
@@ -353,7 +326,7 @@ const heroMetaCell = "grid min-h-[68px] content-center border-r border-line px-5
             <div :class="[pcardGrid, 'grid-cols-2 gap-10']">
               <div>
                 <div class="flex items-center justify-between gap-3.5">
-                  <span :class="pcardIndex">03 / GROUP CHAT REPORT</span>
+                  <span :class="pcardIndex">04 / GROUP CHAT REPORT</span>
                   <small :class="pcardStatus"><i :class="pcardStatusDot" /> LOCAL · 隐私优先</small>
                 </div>
                 <h3 :class="pcardTitle">ChatInsight</h3>
@@ -488,7 +461,7 @@ const heroMetaCell = "grid min-h-[68px] content-center border-r border-line px-5
           </div>
           <div data-reveal>
             <span class="mono-label">03 / ABOUT US</span>
-            <h2 class="mt-[18px] text-[clamp(36px,4.6vw,66px)] font-[670] tracking-[-.055em] leading-[1.1] max-[520px]:text-[35px]">我们是一家小公司，<br />也是一间长期主义的产品实验室。</h2>
+            <h2 class="mt-[18px] text-[clamp(36px,4.6vw,66px)] font-[670] tracking-[-.055em] leading-[1.1] max-[520px]:text-[35px]">我们是一家小公司，<br />也是一间长期主义的产品工作室。</h2>
             <p class="mt-[30px] text-[15px] leading-[2] text-muted">
               “抄了么”关心个人与小团队在真实工作中遇到的小麻烦。我们用设计和工程把这些麻烦一点点磨平，做不庞大、但足够有用的产品。
             </p>
@@ -538,8 +511,8 @@ const heroMetaCell = "grid min-h-[68px] content-center border-r border-line px-5
               ><Globe :size="15" class="text-primary" /> www.chaoleme.cn</a>
               <a
                 class="pressable inline-flex min-h-[42px] items-center gap-2 rounded-full border border-line-strong bg-panel px-4 text-[13px] font-[650] hover:border-primary hover:text-primary"
-                href="mailto:hello@chaoleme.com"
-              ><Mail :size="15" class="text-primary" /> hello@chaoleme.com</a>
+                href="mailto:chaoleme@qq.com"
+              ><Mail :size="15" class="text-primary" /> chaoleme@qq.com</a>
             </div>
           </div>
           <div class="grid grid-cols-3 gap-4 max-[560px]:grid-cols-1 max-[560px]:gap-3">
@@ -553,7 +526,7 @@ const heroMetaCell = "grid min-h-[68px] content-center border-r border-line px-5
             </figure>
             <figure class="m-0 grid gap-3 rounded-[18px] border border-line bg-panel p-4 text-center shadow-[0_18px_40px_rgba(20,20,30,.08)] transition-[transform,box-shadow] duration-200 hover:-translate-y-1 hover:shadow-[0_26px_54px_rgba(20,20,30,.13)] max-[560px]:grid-cols-[84px_1fr] max-[560px]:items-center max-[560px]:text-left">
               <div class="relative aspect-square overflow-hidden rounded-xl bg-white after:pointer-events-none after:absolute after:inset-0 after:rounded-xl after:shadow-[inset_0_0_0_1px_rgba(0,0,0,.06)] after:content-['']">
-                <img class="block h-full w-full object-contain" src="/contact/wechat-group.svg" alt="微信群二维码" width="200" height="200" />
+                <img class="block h-full w-full object-contain" src="/contact/wechat-group.webp" alt="微信群二维码" width="200" height="200" />
               </div>
               <figcaption class="grid gap-[3px] max-[560px]:content-center">
                 <strong class="text-sm text-[#12b3a8]">微信群</strong><small class="text-[11px] text-muted">下班想来都可以来</small>

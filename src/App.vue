@@ -50,7 +50,7 @@ const mobileLinkClass =
           <ThemeControl />
           <a
             class="pressable inline-flex min-h-[38px] items-center gap-1.5 border border-line-strong bg-panel px-[13px] text-xs font-bold hover:border-primary max-[800px]:hidden"
-            href="mailto:hello@chaoleme.com"
+            href="mailto:chaoleme@qq.com"
           >
             联系我们
             <ArrowUpRight :size="14" />
@@ -77,7 +77,7 @@ const mobileLinkClass =
           <RouterLink :class="mobileLinkClass" to="/#products"><span class="font-mono text-[10px] text-primary">01</span>产品</RouterLink>
           <RouterLink :class="mobileLinkClass" to="/#principles"><span class="font-mono text-[10px] text-primary">02</span>我们在意什么</RouterLink>
           <RouterLink :class="mobileLinkClass" to="/#about"><span class="font-mono text-[10px] text-primary">03</span>关于我们</RouterLink>
-          <a :class="mobileLinkClass" href="mailto:hello@chaoleme.com"><span class="font-mono text-[10px] text-primary">04</span>联系我们</a>
+          <a :class="mobileLinkClass" href="mailto:chaoleme@qq.com"><span class="font-mono text-[10px] text-primary">04</span>联系我们</a>
         </nav>
       </Transition>
     </header>

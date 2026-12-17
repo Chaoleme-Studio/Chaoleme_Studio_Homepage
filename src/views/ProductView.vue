@@ -10,11 +10,27 @@ const product = computed(() => findProduct(String(route.params.slug)) ?? product
 const currentIndex = computed(() => products.findIndex((item) => item.slug === product.value.slug));
 const nextProduct = computed(() => products[(currentIndex.value + 1) % products.length]);
 
+const inviteUrl = import.meta.env.VITE_INVITE_URL || "/join";
+const invitesEnabled = __CHATINSIGHT_INVITES_ENABLED__;
+
 const toneVars: Record<string, string> = {
   orange: "--tone: #ed8200; --tone-soft: rgba(255,146,0,.13)",
   blue: "--tone: #4876ff; --tone-soft: rgba(72,118,255,.13)",
   green: "--tone: #36a65b; --tone-soft: rgba(85,190,111,.14)",
+  violet: "--tone: #7764c8; --tone-soft: rgba(119,100,200,.14)",
 };
+
+const productLink = computed(() => {
+  if (product.value.slug === "quicklook-fast") {
+    return { href: "https://github.com/Chaoleme-Studio/quick_look_fast/releases", label: "下载 QuickLook Fast" };
+  }
+  if (product.value.slug === "chatinsight") {
+    return invitesEnabled
+      ? { href: inviteUrl, label: "申请体验" }
+      : { href: "mailto:chaoleme@qq.com?subject=预约体验%20ChatInsight", label: "邮件预约" };
+  }
+  return { href: "mailto:chaoleme@qq.com?subject=咨询产品", label: "申请体验" };
+});
 
 const specCell = "grid min-h-[84px] content-between gap-3 border-r border-b border-line-strong p-[13px]";
 const specLabel = "font-mono text-[7px] tracking-[.08em] text-muted";
@@ -38,7 +54,8 @@ const specValue = "overflow-hidden text-[11px] text-ellipsis whitespace-nowrap";
               {{ product.index }} / {{ product.englishName }}
             </div>
             <div class="mt-[55px] grid h-[50px] w-[50px] place-items-center bg-(--tone-soft) text-(--tone) max-[800px]:mt-[38px]">
-              <component :is="product.icon" :size="26" />
+              <img v-if="product.slug === 'quicklook-fast'" class="h-full w-full rounded-lg object-cover" src="/images/quicklook-icon.png" alt="" width="512" height="512" />
+              <component :is="product.icon" v-else :size="26" />
             </div>
             <h1 class="mt-6 text-[clamp(54px,7vw,102px)] font-[690] tracking-[-.075em] leading-[.95] max-[520px]:text-[51px]">{{ product.name }}</h1>
             <h2 class="mt-[22px] text-[clamp(20px,2.3vw,32px)] font-[620] tracking-[-.03em] leading-[1.35] text-(--tone)">{{ product.tagline }}</h2>
@@ -46,8 +63,8 @@ const specValue = "overflow-hidden text-[11px] text-ellipsis whitespace-nowrap";
             <div class="mt-[35px] flex flex-wrap items-center gap-[22px]">
               <a
                 class="pressable inline-flex min-h-[46px] items-center justify-center gap-[9px] border border-(--tone) bg-(--tone) px-[18px] text-[13px] font-[720] text-white"
-                href="mailto:hello@chaoleme.com?subject=咨询产品"
-              >申请体验 <ArrowUpRight :size="15" /></a>
+                :href="productLink.href"
+              >{{ productLink.label }} <ArrowUpRight :size="15" /></a>
               <span class="flex items-center gap-[7px] font-mono text-[8px] text-muted"><CircleDotDashed :size="14" /> {{ product.status }}</span>
             </div>
             <div class="mt-7 grid max-w-[560px] grid-cols-3 border-t border-l border-line-strong">
@@ -60,7 +77,7 @@ const specValue = "overflow-hidden text-[11px] text-ellipsis whitespace-nowrap";
           <div
             class="relative px-[34px] py-[62px] [background:radial-gradient(circle_at_75%_22%,var(--tone-soft),transparent_32%),linear-gradient(135deg,transparent_47%,color-mix(in_srgb,var(--tone)_7%,transparent)_47%_53%,transparent_53%)] [background-size:auto,310px_310px] max-[1100px]:mt-[15px] max-[800px]:px-[15px] max-[800px]:py-[42px]"
           >
-            <ProductVisual :type="product.slug as 'chaoleme' | 'pubflow' | 'chatinsight'" />
+            <ProductVisual :type="product.slug as 'chaoleme' | 'pubflow' | 'quicklook-fast' | 'chatinsight'" />
             <span class="absolute right-3 bottom-4 font-mono text-[7px] text-muted">N 34°38'19" / W 118°12'04"</span>
           </div>
         </div>
