@@ -1,543 +1,741 @@
 <script setup lang="ts">
 import {
-  ArrowDown,
   ArrowRight,
   ArrowUpRight,
   Check,
-  Cpu,
-  Fingerprint,
+  ChevronRight,
+  ChevronsDown,
+  Copy,
+  Github,
   Globe,
-  Layers3,
+  HardDrive,
+  Laptop,
+  Layers,
   Mail,
-  MousePointer2,
-  MoveRight,
-  Play,
-  Scissors,
-  Send,
   ShieldCheck,
-  Sparkles,
+  Terminal,
 } from "lucide-vue-next";
 import { onBeforeUnmount, onMounted, ref } from "vue";
 import FeaturedCarousel from "../components/FeaturedCarousel.vue";
+import ProductVisual from "../components/ProductVisual.vue";
+import { ecosystemProducts, featuredProducts, products } from "../data/products";
+import { startStarFlight } from "../lib/starFlight";
 
-const heroRef = ref<HTMLElement | null>(null);
-let observer: IntersectionObserver | undefined;
+const skyRef = ref<HTMLElement | null>(null);
+const flightCanvasRef = ref<HTMLCanvasElement | null>(null);
+const introRef = ref<HTMLElement | null>(null);
+const trackRef = ref<HTMLElement | null>(null);
+const panelRef = ref<HTMLElement | null>(null);
+const prismRef = ref<HTMLElement | null>(null);
 
-function updateHeroSpotlight(event: PointerEvent) {
-  if (!heroRef.value) return;
-  const rect = heroRef.value.getBoundingClientRect();
-  heroRef.value.style.setProperty("--pointer-x", `${event.clientX - rect.left}px`);
-  heroRef.value.style.setProperty("--pointer-y", `${event.clientY - rect.top}px`);
+const platformScroll = ref(0);
+const copiedCmd = ref(false);
+
+const isDev = import.meta.env.DEV;
+const chaoFontOptions = [
+  { id: "heiti", label: "重工黑体", src: "/images/chao-prism.webp?v=5" },
+  { id: "songti", label: "艺术宋体", src: "/images/chao-prism-songti.webp" },
+  { id: "kinetic", label: "疾风斜体", src: "/images/chao-prism-kinetic.webp" },
+  { id: "xingkai", label: "现代行楷", src: "/images/chao-prism-xingkai.webp" },
+] as const;
+
+type ChaoFontId = (typeof chaoFontOptions)[number]["id"];
+
+function resolveInitialChaoFont(): ChaoFontId {
+  if (!isDev || typeof window === "undefined") return "heiti";
+  const fromQuery = new URLSearchParams(window.location.search).get("chao");
+  if (chaoFontOptions.some((o) => o.id === fromQuery)) return fromQuery as ChaoFontId;
+  const saved = window.localStorage.getItem("chaoleme:dev-chao-font");
+  if (chaoFontOptions.some((o) => o.id === saved)) return saved as ChaoFontId;
+  return "heiti";
 }
 
+const activeChaoFont = ref<ChaoFontId>(resolveInitialChaoFont());
+const activeChaoSrc = () =>
+  chaoFontOptions.find((o) => o.id === activeChaoFont.value)?.src ?? chaoFontOptions[0].src;
+
+function selectChaoFont(id: ChaoFontId) {
+  activeChaoFont.value = id;
+  try {
+    window.localStorage.setItem("chaoleme:dev-chao-font", id);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
+
+function handleHeroPointerMove(event: PointerEvent) {
+  const el = prismRef.value;
+  if (!el || event.pointerType !== "mouse") return;
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+  const c = (event.clientX - rect.left) / rect.width - 0.5;
+  const d = (event.clientY - rect.top) / rect.height - 0.5;
+  // Exact AwAUI mouse-tilt physics
+  el.style.transform = `translate(${18 * c}px, ${14 * d}px) rotate(${5 * c}deg)`;
+}
+
+function handleHeroPointerLeave() {
+  prismRef.value?.style.removeProperty("transform");
+}
+
+async function copyOrgCommand() {
+  try {
+    await navigator.clipboard.writeText("https://github.com/Chaoleme-Studio");
+    copiedCmd.value = true;
+    window.setTimeout(() => {
+      copiedCmd.value = false;
+    }, 1500);
+  } catch {
+    // ignore clipboard block
+  }
+}
+
+let revealObserver: IntersectionObserver | undefined;
+let cleanupCosmic: (() => void) | undefined;
+
 onMounted(() => {
-  observer = new IntersectionObserver(
-    (entries) => entries.forEach((entry) => entry.isIntersecting && entry.target.classList.add("is-visible")),
-    { threshold: 0.12, rootMargin: "0px 0px -60px" },
+  // 1. Scroll-driven reveal for lower sections
+  revealObserver = new IntersectionObserver(
+    (entries) => {
+      entries.forEach((entry) => {
+        if (entry.isIntersecting) {
+          entry.target.classList.add("is-visible");
+          revealObserver?.unobserve(entry.target);
+        }
+      });
+    },
+    { threshold: 0.08, rootMargin: "0px 0px -40px" },
   );
-  document.querySelectorAll<HTMLElement>("[data-reveal]").forEach((element) => observer?.observe(element));
+  document.querySelectorAll<HTMLElement>("[data-reveal]").forEach((el) => revealObserver?.observe(el));
+
+  // 2. Exact AwAUI-style RAF scroll driver (--hero-scroll & --platform-scroll) + 3D StarFlight canvas
+  const sky = skyRef.value;
+  const canvas = flightCanvasRef.value;
+  const intro = introRef.value;
+  const track = trackRef.value;
+  const panel = panelRef.value;
+  if (!sky || !canvas || !intro || !track || !panel) return;
+
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+  let rafId = 0;
+  let lastHero = -1;
+  let lastPlat = -1;
+  let stopFlight: (() => void) | undefined;
+
+  const updateScrollVars = () => {
+    rafId = 0;
+    const trackRect = track.getBoundingClientRect();
+    if (trackRect.bottom < 0 && lastPlat === 1) return;
+
+    const headerOffset = parseFloat(getComputedStyle(track).scrollMarginTop) || 60;
+    const travel = track.offsetHeight - panel.offsetHeight;
+    const vh = window.innerHeight;
+
+    const rawPlat =
+      travel > 1 ? (headerOffset - trackRect.top) / travel : (0.6 * vh - trackRect.top) / (0.65 * trackRect.height);
+    const snapped = Math.round(rawPlat * 2) / 2;
+    const nextPlat = clamp01(Math.abs(rawPlat - snapped) < 0.002 ? snapped : rawPlat);
+
+    const heroDenom = Math.max(1, intro.offsetHeight - headerOffset);
+    const nextHero = clamp01(window.scrollY / heroDenom);
+
+    if (nextHero !== lastHero) {
+      intro.style.setProperty("--hero-scroll", String(nextHero));
+      sky.style.setProperty("--hero-scroll", String(nextHero));
+      lastHero = nextHero;
+    }
+    if (nextPlat !== lastPlat) {
+      sky.style.setProperty("--platform-scroll", String(nextPlat));
+      platformScroll.value = nextPlat;
+      lastPlat = nextPlat;
+    }
+  };
+
+  const scheduleUpdate = () => {
+    if (!rafId) rafId = requestAnimationFrame(updateScrollVars);
+  };
+
+  const ro = new ResizeObserver(scheduleUpdate);
+
+  const teardown = () => {
+    stopFlight?.();
+    stopFlight = undefined;
+    cancelAnimationFrame(rafId);
+    rafId = 0;
+    ro.disconnect();
+    window.removeEventListener("scroll", scheduleUpdate);
+    window.removeEventListener("resize", scheduleUpdate);
+  };
+
+  const setup = () => {
+    teardown();
+    lastHero = -1;
+    lastPlat = -1;
+    if (reduced.matches) {
+      intro.style.removeProperty("--hero-scroll");
+      sky.style.removeProperty("--hero-scroll");
+      sky.style.removeProperty("--platform-scroll");
+      return;
+    }
+    ro.observe(intro);
+    ro.observe(panel);
+    window.addEventListener("scroll", scheduleUpdate, { passive: true });
+    window.addEventListener("resize", scheduleUpdate);
+    updateScrollVars();
+    stopFlight = startStarFlight(canvas, () => 0.21 * Math.max(0, lastHero) + 0.14 * Math.max(0, lastPlat));
+  };
+
+  setup();
+  reduced.addEventListener("change", setup);
+  cleanupCosmic = () => {
+    teardown();
+    reduced.removeEventListener("change", setup);
+  };
 });
 
-onBeforeUnmount(() => observer?.disconnect());
+onBeforeUnmount(() => {
+  revealObserver?.disconnect();
+  cleanupCosmic?.();
+});
 
-/* —— 复用的 utility 组合 —— */
-const buttonBase = "pressable inline-flex min-h-[46px] items-center justify-center gap-[9px] border px-[18px] text-[13px] font-[720] max-[520px]:w-full";
-const buttonPrimary = `${buttonBase} border-primary bg-primary text-primary-contrast hover:bg-[color-mix(in_srgb,var(--app-primary)_88%,var(--app-text))]`;
-const buttonGhost = `${buttonBase} border-line-strong bg-[color-mix(in_srgb,var(--app-panel)_62%,transparent)] text-ink hover:border-primary hover:text-primary`;
+const principles = [
+  {
+    index: "01",
+    title: "默认本地优先，数据边界清清楚楚",
+    desc: "能在本机完成解析、预览和存储的事，绝不强制上云。SQLite 与本地文件直读，隐私是出厂默认设置。",
+    tag: "Private by default",
+  },
+  {
+    index: "02",
+    title: "整理真实流程，而不是堆砌功能按钮",
+    desc: "每一款工具都来自反复卡住人的具体麻烦：让你在当前步骤只看到真正需要的动作，过程全程可追溯。",
+    tag: "Workflow over bloat",
+  },
+  {
+    index: "03",
+    title: "把功夫花在看不见的细节与响应速度里",
+    desc: "键盘操作零延迟直达、断网缓存兜底、原生低占用采集与清晰的字号对比度，细节合唱决定顺手感。",
+    tag: "Craft in details",
+  },
+  {
+    index: "04",
+    title: "开源透明，小步持续打磨",
+    desc: "主力桌面工具持续在 GitHub 公开演进，从真实反馈里长出下一个版本，坚持做长期可信赖的软件。",
+    tag: "Built in public",
+  },
+];
 
-const sectionHeading = "mb-[50px] grid grid-cols-[minmax(0,1.2fr)_minmax(280px,0.8fr)] items-end gap-20 max-[800px]:mb-[46px] max-[800px]:grid-cols-1 max-[800px]:gap-7";
-const sectionH2 = "mt-[18px] text-[clamp(36px,5vw,68px)] font-[680] tracking-[-.055em] leading-[1.07] max-[800px]:text-[clamp(34px,10vw,54px)]";
-const sectionP = "mb-1.5 text-[15px] leading-[1.9] text-muted";
-
-const monoTiny = "font-mono text-[7px] tracking-[.08em] text-muted";
-
-/* pcard 公共 */
-const pcardIndex = "font-mono text-[10px] font-[750] tracking-[.14em] text-(--tone)";
-const pcardStatus = "inline-flex items-center gap-1.5 whitespace-nowrap font-mono text-[9px] tracking-[.06em] text-muted";
-const pcardStatusDot = "h-1.5 w-1.5 rounded-full bg-(--tone) shadow-[0_0_0_4px_color-mix(in_srgb,var(--tone)_18%,transparent)]";
-const pcardTitle = "mt-[22px] text-[clamp(34px,4.4vw,58px)] font-[720] tracking-[-.05em] leading-[1.02]";
-const pcardTagline = "mt-3 text-[clamp(17px,1.6vw,21px)] font-[620] tracking-[-.01em] text-(--tone)";
-const pcardDesc = "mt-3.5 max-w-[440px] text-sm leading-[1.8] text-muted";
-const pcardLink = "group mt-[26px] inline-flex items-center gap-2 text-[13px] font-[750] text-(--tone)";
-const pcardLinkIcon = "transition-transform duration-200 group-hover:translate-x-[3px] group-hover:-translate-y-[3px]";
-const pcardGrid = "grid items-center p-[46px] max-[1000px]:grid-cols-1 max-[1000px]:gap-[30px] max-[1000px]:p-8 max-[560px]:gap-[26px] max-[560px]:p-6";
-
-/* hero meta 单元格 */
-const heroMetaCell = "grid min-h-[68px] content-center border-r border-line px-5 py-[13px] max-[800px]:border-b max-[800px]:pl-3 max-[520px]:border-r-0";
+const contacts = [
+  {
+    title: "加我微信",
+    desc: "产品建议、合作或反馈 Bug，直接找作者",
+    image: "/contact/wechat.webp",
+    alt: "作者微信二维码",
+  },
+  {
+    title: "微信交流群",
+    desc: "下班来坐坐，聊效率工具与新版本内测",
+    image: "/contact/wechat-group.webp",
+    alt: "微信交流群二维码",
+  },
+  {
+    title: "QQ 交流群",
+    desc: "扫码进群一起折腾，问题响应更快",
+    image: "/contact/qq-group.webp",
+    alt: "QQ 交流群二维码",
+  },
+];
 </script>
 
 <template>
   <div>
-    <!-- HERO -->
-    <section
-      ref="heroRef"
-      class="grid-surface relative min-h-[calc(100svh-var(--header-height))] overflow-hidden border-b border-line bg-bg [background-size:84px_84px] [--pointer-x:72%] [--pointer-y:38%] before:absolute before:top-0 before:bottom-0 before:left-[max(24px,calc((100vw-1420px)/2))] before:w-px before:bg-line before:content-[''] after:absolute after:top-0 after:right-[max(24px,calc((100vw-1420px)/2))] after:bottom-0 after:w-px after:bg-line after:content-[''] max-[800px]:[background-size:64px_64px]"
-      @pointermove="updateHeroSpotlight"
-    >
-      <div
-        class="pointer-events-none absolute top-0 left-0 z-0 h-[620px] w-[620px] rounded-full bg-[radial-gradient(circle,var(--app-glow-a),transparent_68%)] opacity-80 [transform:translate(calc(var(--pointer-x)-50%),calc(var(--pointer-y)-50%))] motion-reduce:hidden"
-        aria-hidden="true"
-      />
-      <div class="pointer-events-none absolute inset-0 z-0 overflow-hidden" aria-hidden="true">
-        <div
-          class="absolute top-1/2 right-[-6%] -translate-y-1/2 leading-none font-black tracking-[-0.06em] text-[color-mix(in_srgb,var(--app-primary)_10%,transparent)] select-none [-webkit-text-stroke:1.5px_color-mix(in_srgb,var(--app-primary)_17%,transparent)] [font-size:min(88vh,62vw)] [text-shadow:0_40px_130px_var(--app-glow-a)] max-[800px]:right-[-30%] max-[800px]:[font-size:110vw]"
-        >抄</div>
+    <!-- ================================================================
+         COSMIC STAGE — Sticky 3D StarFlight Sky + Scroll-Driven Hero + Track
+         (Direct AwAUI-grade motion architecture)
+         ================================================================ -->
+    <div class="cosmic-stage">
+      <!-- Sticky Full-Viewport 4-Layer Cosmic Sky (Nebula + 3D StarFlight Canvas + Parallax Stars + Shooting Meteors) -->
+      <div ref="skyRef" class="cosmic-sky" aria-hidden="true">
+        <div class="cosmic-dust" />
+        <canvas ref="flightCanvasRef" class="cosmic-flight" />
+        <div class="cosmic-stars" />
+        <div class="cosmic-meteor" />
+        <div class="cosmic-meteor-2" />
       </div>
 
-      <div
-        class="page-container relative z-[2] grid min-h-[calc(100svh-var(--header-height))] grid-cols-[minmax(0,1.05fr)_minmax(410px,.95fr)] grid-rows-[1fr_auto] items-center gap-x-[7vw] gap-y-[50px] pt-[9vh] pb-6 max-[1100px]:grid-cols-1 max-[1100px]:grid-rows-[auto_auto_auto] max-[1100px]:gap-y-10 max-[1100px]:pt-16 max-[800px]:gap-10 max-[800px]:pt-[55px] max-[520px]:pt-[42px]"
-      >
-        <div class="max-w-[780px] max-[1100px]:max-w-[850px]">
-          <div class="mono-label hero-entrance" style="--delay: 20ms">
-            <span class="signal-dot" />
-            INDEPENDENT SOFTWARE STUDIO / 2026
-          </div>
-          <h1
-            class="hero-entrance mt-[26px] mb-[25px] text-[clamp(58px,7.8vw,112px)] font-[690] tracking-[-0.075em] leading-[.94] max-[800px]:text-[clamp(50px,15vw,82px)] max-[520px]:text-[clamp(46px,15vw,68px)]"
-            style="--delay: 70ms"
-          >
-            把复杂，做成<br />
-            <span class="text-primary">顺手的工具。</span>
-          </h1>
-          <p class="hero-entrance max-w-[650px] text-[clamp(15px,1.3vw,18px)] leading-[1.85] text-muted max-[800px]:text-[15px]" style="--delay: 120ms">
-            抄了么是一家独立软件公司。我们从真实的工作流里寻找麻烦，把它们做成克制、好用、信得过的数字产品。
-          </p>
-          <div class="hero-entrance mt-8 flex flex-wrap gap-2.5" style="--delay: 170ms">
-            <a :class="buttonPrimary" href="#products">探索产品 <ArrowDown :size="16" /></a>
-            <a :class="buttonGhost" href="#about">认识我们 <MoveRight :size="16" /></a>
-          </div>
-        </div>
+      <!-- Hero Intro Wrapper (receives --hero-scroll 0..1) -->
+      <div ref="introRef" class="cosmic-intro">
+        <section
+          class="cosmic-hero"
+          aria-labelledby="studio-brand-title"
+          @pointermove="handleHeroPointerMove"
+          @pointerleave="handleHeroPointerLeave"
+        >
+          <!-- Scroll-expanding curved planetary horizon limb -->
+          <div class="cosmic-horizon" aria-hidden="true" />
 
-        <FeaturedCarousel class="hero-entrance relative w-full max-w-[480px] justify-self-end self-center max-[1100px]:max-w-[560px] max-[1100px]:justify-self-start" style="--delay: 150ms" />
-
-        <div class="hero-entrance col-span-full grid grid-cols-[repeat(3,minmax(0,1fr))_auto] border-t border-line max-[800px]:mt-2.5 max-[800px]:grid-cols-2 max-[520px]:grid-cols-1" style="--delay: 220ms">
-          <div :class="[heroMetaCell, 'pl-0']">
-            <span class="font-mono text-[8px] tracking-[.1em] text-muted">FOCUS</span>
-            <strong class="mt-[5px] flex items-center gap-2 text-[11px] font-[650]">创作 · 发布 · 洞察</strong>
-          </div>
-          <div :class="[heroMetaCell, 'max-[800px]:border-r-0']">
-            <span class="font-mono text-[8px] tracking-[.1em] text-muted">APPROACH</span>
-            <strong class="mt-[5px] flex items-center gap-2 text-[11px] font-[650]">Local-first / Privacy-aware</strong>
-          </div>
-          <div :class="heroMetaCell">
-            <span class="font-mono text-[8px] tracking-[.1em] text-muted">STATUS</span>
-            <strong class="mt-[5px] flex items-center gap-2 text-[11px] font-[650]"><i class="signal-dot" /> Building in public</strong>
-          </div>
-          <a
-            class="flex min-w-[180px] items-center justify-end gap-2 border-line px-5 py-[13px] font-mono text-[8px] tracking-[.08em] text-muted max-[800px]:justify-start max-[800px]:pl-3 max-[520px]:hidden"
-            href="#products"
-            aria-label="向下滚动"
-          ><MousePointer2 :size="15" /> SCROLL TO EXPLORE</a>
-        </div>
-      </div>
-    </section>
-
-    <!-- PRODUCTS -->
-    <section id="products" class="bg-panel py-[88px] max-[800px]:py-16">
-      <div class="page-container">
-        <header :class="sectionHeading" data-reveal>
-          <div>
-            <span class="mono-label">01 / PRODUCTS</span>
-            <h2 :class="sectionH2">四款产品，<br />来自真实的问题。</h2>
-          </div>
-          <p :class="sectionP">
-            我们不从功能列表开始，而是从一个反复出现的麻烦开始。<br />
-            每一个产品，都在回答一个具体问题。
-          </p>
-        </header>
-
-        <div class="mb-[22px] grid grid-cols-4 border-t border-l border-line-strong max-[1100px]:grid-cols-2" data-reveal>
-          <div class="grid min-h-[118px] content-between border-r border-b border-line-strong p-[17px] max-[520px]:min-h-[108px] max-[520px]:p-[13px]">
-            <span :class="monoTiny">PRODUCTS IN MOTION</span>
-            <strong class="mt-[13px] mb-2.5 text-lg tracking-[-.02em] max-[520px]:text-sm">04</strong>
-            <small :class="monoTiny">持续演进的产品组合</small>
-          </div>
-          <div class="grid min-h-[118px] content-between border-r border-b border-line-strong p-[17px] max-[520px]:min-h-[108px] max-[520px]:p-[13px]">
-            <span :class="monoTiny">PRIMARY RUNTIME</span>
-            <strong class="mt-[13px] mb-2.5 text-lg tracking-[-.02em] max-[520px]:text-sm">WEB + DESKTOP</strong>
-            <small :class="monoTiny">按真实能力选择载体</small>
-          </div>
-          <div class="grid min-h-[118px] content-between border-r border-b border-line-strong p-[17px] max-[520px]:min-h-[108px] max-[520px]:p-[13px]">
-            <span :class="monoTiny">DATA APPROACH</span>
-            <strong class="mt-[13px] mb-2.5 text-lg tracking-[-.02em] max-[520px]:text-sm">LOCAL FIRST</strong>
-            <small :class="monoTiny">尽可能把数据留在本地</small>
-          </div>
-          <div class="grid min-h-[118px] content-between border-r border-b border-line-strong p-[17px] max-[520px]:min-h-[108px] max-[520px]:p-[13px]">
-            <span :class="monoTiny">DESIGN SYSTEM</span>
-            <strong class="mt-[13px] mb-2.5 text-lg tracking-[-.02em] max-[520px]:text-sm">06 THEMES</strong>
-            <small :class="monoTiny">明暗与色彩都有一致规则</small>
-          </div>
-        </div>
-
-        <div class="grid gap-[30px] max-[560px]:gap-[22px]">
-          <!-- 01 · 工作台 — 创作拼贴台 -->
-          <article
-            class="relative isolate overflow-hidden border border-line-strong bg-[radial-gradient(120%_130%_at_90%_6%,rgba(255,138,0,.16),transparent_46%),radial-gradient(90%_120%_at_6%_100%,rgba(124,58,237,.12),transparent_52%),var(--app-bg)]"
-            style="--tone: #ef7d00; --tone-soft: rgba(239, 125, 0, .13)"
-            data-reveal
-          >
-            <div :class="[pcardGrid, 'grid-cols-[minmax(0,.92fr)_minmax(0,1.08fr)] gap-9']">
-              <div>
-                <div class="flex items-center justify-between gap-3.5">
-                  <span :class="pcardIndex">01 / CREATION WORKBENCH</span>
-                  <small :class="pcardStatus"><i :class="pcardStatusDot" /> BETA · 三端同源</small>
-                </div>
-                <div class="mt-[26px] flex gap-2">
-                  <i class="h-[22px] w-[22px] rounded-full bg-[#ff8a00] shadow-[0_5px_14px_rgba(0,0,0,.14)]" />
-                  <i class="h-[22px] w-[22px] rounded-full bg-[#f0417e] shadow-[0_5px_14px_rgba(0,0,0,.14)]" />
-                  <i class="h-[22px] w-[22px] rounded-full bg-[#7c3aed] shadow-[0_5px_14px_rgba(0,0,0,.14)]" />
-                  <i class="h-[22px] w-[22px] rounded-full bg-[#12b3a8] shadow-[0_5px_14px_rgba(0,0,0,.14)]" />
-                  <i class="h-[22px] w-[22px] rounded-full bg-[#ffc53d] shadow-[0_5px_14px_rgba(0,0,0,.14)]" />
-                </div>
-                <h3 :class="pcardTitle">抄了么<em class="text-(--tone) not-italic">工作台</em></h3>
-                <p :class="pcardTagline">把素材，做成作品的地方。</p>
-                <p :class="pcardDesc">
-                  视频剪辑与图像编辑收进同一个工作区，网页、桌面、插件三端同源，创作从素材到成片都在一条流程里。
-                </p>
-                <div class="mt-6 flex flex-wrap gap-2">
-                  <span class="rounded-full bg-(--tone-soft) px-3.5 py-[7px] text-xs font-semibold">视频剪辑</span>
-                  <span class="rounded-full bg-(--tone-soft) px-3.5 py-[7px] text-xs font-semibold">图像编辑</span>
-                  <span class="rounded-full bg-(--tone-soft) px-3.5 py-[7px] text-xs font-semibold">三端同源</span>
-                </div>
-                <RouterLink :class="[pcardLink, 'pressable']" to="/products/chaoleme">
-                  进入工作台 <ArrowUpRight :size="15" :class="pcardLinkIcon" />
-                </RouterLink>
-              </div>
-              <div class="relative min-h-[360px] max-[1000px]:min-h-[300px] max-[560px]:min-h-[270px]" aria-hidden="true">
-                <div class="absolute top-[8%] left-[3%] grid aspect-[4/3] w-[52%] -rotate-6 place-items-center rounded-2xl bg-[linear-gradient(135deg,#ffb35c,#f0417e_58%,#7c3aed)] shadow-[0_26px_54px_rgba(18,18,30,.18)] max-[560px]:w-[58%]">
-                  <span class="font-mono text-[10px] tracking-[.22em] text-white/90">IMAGE</span>
-                </div>
-                <div class="absolute top-[24%] right-[5%] grid aspect-[9/16] w-[37%] rotate-6 place-items-center rounded-2xl bg-[radial-gradient(120%_90%_at_50%_30%,#232734,#0e1017)] text-white shadow-[0_26px_54px_rgba(18,18,30,.18)] max-[560px]:w-[44%]">
-                  <b class="grid h-[42px] w-[42px] place-items-center rounded-full bg-white/20"><Play :size="17" fill="currentColor" /></b>
-                  <span class="absolute bottom-2.5 left-3 font-mono text-[9px] text-white/70">9:16</span>
-                </div>
-                <div class="absolute bottom-[10%] left-[20%] -rotate-3 rounded-2xl border border-line bg-panel px-[15px] py-[11px] text-sm font-[750] shadow-[0_26px_54px_rgba(18,18,30,.18)]">Aa 标题层</div>
-                <div class="absolute top-[3%] right-[30%] grid h-[46px] w-[46px] place-items-center rounded-full bg-(--tone) text-white shadow-[0_14px_28px_color-mix(in_srgb,var(--tone)_42%,transparent)]"><Scissors :size="17" /></div>
-              </div>
+          <!-- Sculptural 3D「抄」with Dual Front/Back 3D Clipped Orbit Rings + Specular Glint + Mouse Tilt + Scroll Flight -->
+          <div class="cosmic-art" aria-hidden="true">
+            <div ref="prismRef" class="cosmic-prism">
+              <!-- Back half of 3D orbit ring (passes BEHIND「抄」) -->
+              <span class="cosmic-orbit" />
+              <img
+                :src="activeChaoSrc()"
+                alt=""
+                width="1200"
+                height="1200"
+                decoding="async"
+                fetchpriority="high"
+              />
+              <!-- Front half of 3D orbit ring (passes IN FRONT OF「抄」) -->
+              <span class="cosmic-orbit" />
+              <!-- Pulsing 4-point specular star glint -->
+              <span class="cosmic-glint" />
             </div>
-          </article>
-
-          <!-- 02 · PubFlow — 亮色调度控制台 -->
-          <article
-            class="relative isolate overflow-hidden rounded-[20px] border border-[color-mix(in_srgb,var(--tone)_22%,var(--app-border))] bg-[radial-gradient(100%_130%_at_100%_0,rgba(72,118,255,.10),transparent_46%),radial-gradient(80%_110%_at_0_100%,rgba(18,179,168,.07),transparent_50%),var(--app-bg)]"
-            style="--tone: #3f6ae0; --tone-soft: rgba(72, 118, 255, .12)"
-            data-reveal
-          >
-            <div :class="[pcardGrid, 'grid-cols-[minmax(0,.84fr)_minmax(0,1.16fr)] gap-[34px]']">
-              <div>
-                <div class="flex items-center justify-between gap-3.5">
-                  <span :class="pcardIndex">02 / CONTENT DISTRIBUTION</span>
-                  <small :class="pcardStatus"><i :class="pcardStatusDot" /> LIVE · 自动发布</small>
-                </div>
-                <h3 :class="pcardTitle">PubFlow</h3>
-                <p :class="pcardTagline">一次创作，顺畅抵达每个平台。</p>
-                <p :class="pcardDesc">
-                  把「逐个平台上传、填标题、贴话题」变成一条可编排的流水线，内置各平台选择器自动填充发布。
-                </p>
-                <div class="mt-6 flex flex-wrap gap-2">
-                  <span class="rounded-full border border-[color-mix(in_srgb,var(--tone)_26%,var(--app-border))] bg-(--tone-soft) px-[13px] py-[7px] text-xs font-[550]">多平台发布</span>
-                  <span class="rounded-full border border-[color-mix(in_srgb,var(--tone)_26%,var(--app-border))] bg-(--tone-soft) px-[13px] py-[7px] text-xs font-[550]">自动填充</span>
-                  <span class="rounded-full border border-[color-mix(in_srgb,var(--tone)_26%,var(--app-border))] bg-(--tone-soft) px-[13px] py-[7px] text-xs font-[550]">订阅授权</span>
-                </div>
-                <RouterLink :class="[pcardLink, 'pressable']" to="/products/pubflow">
-                  了解发布流水线 <ArrowUpRight :size="15" :class="pcardLinkIcon" />
-                </RouterLink>
-              </div>
-              <div
-                class="relative min-h-[300px] overflow-hidden rounded-[14px] border border-line bg-panel bg-[linear-gradient(rgba(72,118,255,.07)_1px,transparent_1px),linear-gradient(90deg,rgba(72,118,255,.07)_1px,transparent_1px)] shadow-[0_22px_50px_rgba(63,106,224,.10)] [background-size:26px_26px]"
-                aria-hidden="true"
-              >
-                <div>
-                  <i class="absolute top-[26%] left-[-20%] h-px w-[140%] animate-[flow-streak_3.6s_linear_infinite] bg-[linear-gradient(90deg,transparent,var(--tone),transparent)] opacity-[.16]" />
-                  <i class="absolute top-[52%] left-[-20%] h-px w-[140%] animate-[flow-streak_3.6s_linear_1.1s_infinite] bg-[linear-gradient(90deg,transparent,var(--tone),transparent)] opacity-[.16]" />
-                  <i class="absolute top-[74%] left-[-20%] h-px w-[140%] animate-[flow-streak_3.6s_linear_2.2s_infinite] bg-[linear-gradient(90deg,transparent,var(--tone),transparent)] opacity-[.16]" />
-                </div>
-                <div class="absolute top-1/2 left-5 z-[2] grid h-[62px] w-[62px] -translate-y-1/2 place-items-center gap-[3px] rounded-[15px] bg-[linear-gradient(160deg,#6f9bff,#3f6ae0)] text-white shadow-[0_12px_30px_rgba(91,140,255,.4)]">
-                  <Send :size="18" /><span class="font-mono text-[6px] tracking-[.1em]">DISPATCH</span>
-                </div>
-                <svg class="absolute inset-0 h-full w-full" viewBox="0 0 260 300" preserveAspectRatio="none">
-                  <path class="animate-[flow-wire_1s_linear_infinite] fill-none stroke-[color-mix(in_srgb,var(--tone)_65%,transparent)] stroke-[1.5] [stroke-dasharray:5_6]" d="M22 150 C120 150 150 52 238 52" />
-                  <path class="animate-[flow-wire_1s_linear_infinite] fill-none stroke-[color-mix(in_srgb,var(--tone)_65%,transparent)] stroke-[1.5] [stroke-dasharray:5_6]" d="M22 150 C120 150 150 150 238 150" />
-                  <path class="animate-[flow-wire_1s_linear_infinite] fill-none stroke-[color-mix(in_srgb,var(--tone)_65%,transparent)] stroke-[1.5] [stroke-dasharray:5_6]" d="M22 150 C120 150 150 248 238 248" />
-                </svg>
-                <div class="absolute top-[15%] right-4 z-[2] flex items-center gap-2 rounded-[10px] border border-line-strong bg-panel px-[11px] py-2 shadow-[0_10px_24px_rgba(40,62,130,.12)]">
-                  <b class="grid h-[26px] w-[26px] place-items-center rounded-[7px] bg-[rgba(255,144,0,.14)] text-xs text-[#d97400]">抖</b>
-                  <span class="text-[10px] text-muted">已送达</span><Check :size="13" class="ml-0.5 text-[#2f9e6b]" />
-                </div>
-                <div class="absolute top-[47%] right-4 z-[2] flex items-center gap-2 rounded-[10px] border border-line-strong bg-panel px-[11px] py-2 shadow-[0_10px_24px_rgba(40,62,130,.12)]">
-                  <b class="grid h-[26px] w-[26px] place-items-center rounded-[7px] bg-[rgba(241,70,104,.12)] text-xs text-[#e0355c]">红</b>
-                  <span class="text-[10px] text-muted">已送达</span><Check :size="13" class="ml-0.5 text-[#2f9e6b]" />
-                </div>
-                <div class="absolute top-[79%] right-4 z-[2] flex items-center gap-2 rounded-[10px] border border-line-strong bg-panel px-[11px] py-2 shadow-[0_10px_24px_rgba(40,62,130,.12)]">
-                  <b class="grid h-[26px] w-[26px] place-items-center rounded-[7px] bg-(--tone-soft) text-xs text-(--tone)">视</b>
-                  <span class="text-[10px] text-muted">发送中</span>
-                  <i class="h-3 w-3 animate-spin rounded-full border-2 border-[color-mix(in_srgb,var(--tone)_20%,transparent)] border-t-(--tone) [animation-duration:.8s]" />
-                </div>
-              </div>
-            </div>
-          </article>
-
-          <!-- 03 · QuickLook Fast — 本地文件预览 -->
-          <article
-            class="relative isolate overflow-hidden rounded-[24px] border border-[color-mix(in_srgb,var(--tone)_22%,var(--app-border))] bg-[radial-gradient(110%_130%_at_95%_0,rgba(119,100,200,.15),transparent_48%),radial-gradient(80%_100%_at_0_100%,rgba(72,118,255,.07),transparent_48%),var(--app-bg)] max-[560px]:rounded-[20px]"
-            style="--tone: #7764c8; --tone-soft: rgba(119, 100, 200, .13)"
-            data-reveal
-          >
-            <div :class="[pcardGrid, 'grid-cols-[minmax(0,.86fr)_minmax(0,1.14fr)] gap-10']">
-              <div>
-                <div class="flex items-center justify-between gap-3.5">
-                  <span :class="pcardIndex">03 / QUICK FILE PREVIEW</span>
-                  <small :class="pcardStatus"><i :class="pcardStatusDot" /> LOCAL · 本地优先</small>
-                </div>
-                <div class="mt-[22px] flex items-center gap-4 max-[560px]:gap-3">
-                  <img class="h-[58px] w-[58px] shrink-0 rounded-[14px] shadow-[0_8px_20px_rgba(20,20,30,.15)] max-[560px]:h-[48px] max-[560px]:w-[48px]" src="/images/quicklook-icon.png" alt="" width="512" height="512" loading="lazy" />
-                  <h3 :class="[pcardTitle, 'mt-0']">QuickLook Fast</h3>
-                </div>
-                <p :class="pcardTagline">按下空格，文件一眼看见。</p>
-                <p :class="pcardDesc">
-                  文档、图片、压缩包和更多格式，在一个窗口里快速预览。选中文件，按下空格，就能看见内容。
-                </p>
-                <div class="mt-6 flex flex-wrap gap-2">
-                  <span class="rounded-full border border-[color-mix(in_srgb,var(--tone)_24%,var(--app-border))] bg-(--tone-soft) px-[13px] py-[7px] text-xs font-[550]">空格预览</span>
-                  <span class="rounded-full border border-[color-mix(in_srgb,var(--tone)_24%,var(--app-border))] bg-(--tone-soft) px-[13px] py-[7px] text-xs font-[550]">多格式</span>
-                  <span class="rounded-full border border-[color-mix(in_srgb,var(--tone)_24%,var(--app-border))] bg-(--tone-soft) px-[13px] py-[7px] text-xs font-[550]">本地优先</span>
-                </div>
-                <RouterLink :class="[pcardLink, 'pressable']" to="/products/quicklook-fast">
-                  了解 QuickLook Fast <ArrowUpRight :size="15" :class="pcardLinkIcon" />
-                </RouterLink>
-              </div>
-              <div class="rounded-[18px] border border-line-strong bg-panel p-3 shadow-[0_24px_55px_color-mix(in_srgb,var(--tone)_15%,rgba(20,20,30,.12))] max-[560px]:p-2" aria-hidden="true">
-                <div class="grid h-[250px] place-items-center overflow-hidden rounded-[10px] bg-[color-mix(in_srgb,var(--tone)_6%,var(--app-bg))] max-[560px]:h-[190px]">
-                  <img class="block h-full w-full rounded-[8px] object-cover object-top" src="/images/quicklook-preview.png" alt="" width="2160" height="1520" loading="lazy" />
-                </div>
-                <div class="flex items-center justify-between gap-3 px-1 pt-3 font-mono text-[8px] tracking-[.08em] text-muted">
-                  <span>QUICKLOOK FAST / FILE PREVIEW</span><span>SPACE TO PREVIEW</span>
-                </div>
-              </div>
-            </div>
-          </article>
-
-          <!-- 04 · ChatInsight — 暖色手账日报 -->
-          <article
-            class="relative isolate overflow-hidden rounded-[28px] border border-[color-mix(in_srgb,var(--tone)_20%,var(--app-border))] bg-[radial-gradient(90%_130%_at_0_0,color-mix(in_srgb,var(--tone)_12%,transparent),transparent_50%),color-mix(in_srgb,#ff9e2c_6%,var(--app-panel))] max-[560px]:rounded-[22px]"
-            style="--tone: #2f9e6b; --tone-soft: rgba(47, 158, 107, .13)"
-            data-reveal
-          >
-            <div :class="[pcardGrid, 'grid-cols-2 gap-10']">
-              <div>
-                <div class="flex items-center justify-between gap-3.5">
-                  <span :class="pcardIndex">04 / GROUP CHAT REPORT</span>
-                  <small :class="pcardStatus"><i :class="pcardStatusDot" /> LOCAL · 隐私优先</small>
-                </div>
-                <h3 :class="pcardTitle">ChatInsight</h3>
-                <p :class="pcardTagline">把群聊，读成一份好看的日报。</p>
-                <p :class="pcardDesc">
-                  在本地解密聊天记录，用 LLM 生成群聊日报与周报，套上可安装的报告皮肤，一键导出成图。
-                </p>
-                <div class="mt-6 flex flex-wrap gap-[9px]">
-                  <span class="-rotate-2 rounded-[13px] bg-[linear-gradient(135deg,#ff8fb1,#a78bfa)] px-3.5 py-2 text-xs font-[650] text-white shadow-[0_8px_18px_rgba(0,0,0,.12)]">二次元</span>
-                  <span class="rotate-[1.5deg] rounded-[13px] bg-[linear-gradient(135deg,#ffcf6e,#ff9e6d)] px-3.5 py-2 text-xs font-[650] text-white shadow-[0_8px_18px_rgba(0,0,0,.12)]">手账</span>
-                  <span class="-rotate-1 rounded-[13px] bg-[linear-gradient(135deg,#8ad1a0,#4bb0d8)] px-3.5 py-2 text-xs font-[650] text-white shadow-[0_8px_18px_rgba(0,0,0,.12)]">梗图</span>
-                  <span class="rotate-2 rounded-[13px] bg-[linear-gradient(135deg,#3a465f,#5b6b86)] px-3.5 py-2 text-xs font-[650] text-white shadow-[0_8px_18px_rgba(0,0,0,.12)]">K 线</span>
-                </div>
-                <RouterLink :class="[pcardLink, 'pressable']" to="/products/chatinsight">
-                  看看日报长什么样 <ArrowUpRight :size="15" :class="pcardLinkIcon" />
-                </RouterLink>
-              </div>
-              <div class="rounded-[22px] border border-line bg-panel p-5 shadow-[0_26px_60px_color-mix(in_srgb,var(--tone)_18%,rgba(20,20,20,.12))]" aria-hidden="true">
-                <div class="flex items-center gap-[9px] border-b border-dashed border-line-strong pb-3.5">
-                  <span class="h-[22px] w-[22px] rounded-full bg-[linear-gradient(135deg,var(--tone),#7fd6a8)]" />
-                  <strong class="text-[13px]">产品交流群 · 今日日报</strong>
-                  <small class="ml-auto text-[11px] text-muted">07 / 26</small>
-                </div>
-                <div class="grid gap-[9px] py-4">
-                  <p class="m-0 max-w-[80%] rounded-[16px_16px_16px_5px] bg-elevated px-3.5 py-2.5 text-[13px] leading-normal">新版本导出快多了 🎉</p>
-                  <p class="m-0 ml-auto max-w-[80%] rounded-[16px_16px_5px_16px] bg-[color-mix(in_srgb,var(--tone)_16%,var(--app-panel))] px-3.5 py-2.5 text-[13px] leading-normal text-[color-mix(in_srgb,var(--tone)_55%,var(--app-text))]">选题模板求分享～</p>
-                  <p class="m-0 max-w-[80%] rounded-[16px_16px_16px_5px] bg-elevated px-3.5 py-2.5 text-[13px] leading-normal">晚上八点开个会？</p>
-                </div>
-                <div class="flex items-center justify-between gap-3 border-t border-dashed border-line-strong pt-3.5">
-                  <div class="grid gap-0.5"><strong class="text-lg">😄 86</strong><small class="text-[10px] text-muted">群氛围</small></div>
-                  <div class="flex flex-wrap gap-1.5">
-                    <i class="rounded-full bg-(--tone-soft) px-[11px] py-[5px] text-[11px] font-semibold not-italic text-[color-mix(in_srgb,var(--tone)_60%,var(--app-text))]">发布</i>
-                    <i class="rounded-full bg-(--tone-soft) px-[11px] py-[5px] text-[11px] font-semibold not-italic text-[color-mix(in_srgb,var(--tone)_60%,var(--app-text))]">剪辑</i>
-                    <i class="rounded-full bg-(--tone-soft) px-[11px] py-[5px] text-[11px] font-semibold not-italic text-[color-mix(in_srgb,var(--tone)_60%,var(--app-text))]">选题</i>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <!-- PRINCIPLES -->
-    <section
-      id="principles"
-      class="border-t border-b border-line bg-[linear-gradient(180deg,color-mix(in_srgb,var(--app-primary)_4%,transparent),transparent_28%),color-mix(in_srgb,var(--app-elevated)_66%,var(--app-bg))] py-[88px] max-[800px]:py-16"
-    >
-      <div class="page-container">
-        <header :class="sectionHeading" data-reveal>
-          <div>
-            <span class="mono-label">02 / PRINCIPLES</span>
-            <h2 :class="sectionH2">炫酷，应该发生在<br />你没有注意到的地方。</h2>
           </div>
-          <p :class="sectionP">不追求喧宾夺主的奇观，而是让每一次点击、每一个反馈、每一次等待都符合直觉。</p>
-        </header>
 
-        <div class="grid grid-cols-3 border-t border-l border-line-strong max-[800px]:grid-cols-1">
-          <article class="flex min-h-[472px] flex-col border-r border-b border-line-strong bg-[color-mix(in_srgb,var(--app-panel)_86%,transparent)] p-8 max-[800px]:min-h-[450px] max-[520px]:p-6" data-reveal>
-            <div class="grid h-12 w-12 place-items-center bg-accent-soft text-primary"><Fingerprint :size="23" /></div>
-            <span class="mt-10 font-mono text-[8px] font-[750] tracking-[.1em] text-primary">01 / PRIVATE BY DEFAULT</span>
-            <h3 class="mt-[15px] text-[25px] font-[660] tracking-[-.035em] leading-[1.35]">隐私，不该是一个选项。</h3>
-            <p class="mt-[15px] text-[13px] leading-[1.8] text-muted">在可能的情况下，数据优先停留在你的设备上。边界清楚，心里才踏实。</p>
-            <div class="mt-[18px] grid gap-[7px]">
-              <span class="flex items-center gap-2 text-[10px] text-muted before:h-px before:w-3 before:bg-primary before:content-['']">默认本地存储</span>
-              <span class="flex items-center gap-2 text-[10px] text-muted before:h-px before:w-3 before:bg-primary before:content-['']">明确导入与导出</span>
-            </div>
-            <div class="relative mt-auto flex min-h-[105px] items-center justify-center gap-[15px] overflow-hidden border border-line bg-bg text-primary">
-              <ShieldCheck :size="25" />
-              <div class="flex gap-1">
-                <i class="h-[23px] w-[5px] bg-primary opacity-20" />
-                <i class="h-[35px] w-[5px] bg-primary opacity-40" />
-                <i class="h-4 w-[5px] bg-primary opacity-70" />
-                <i class="h-[23px] w-[5px] bg-primary opacity-20" />
-              </div>
-              <small class="font-mono text-[7px] text-muted">LOCAL ENCRYPTED</small>
-            </div>
-          </article>
-          <article class="flex min-h-[472px] flex-col border-r border-b border-line-strong bg-[color-mix(in_srgb,var(--app-panel)_86%,transparent)] p-8 [transition-delay:70ms] max-[800px]:min-h-[450px] max-[800px]:[transition-delay:0ms] max-[520px]:p-6" data-reveal>
-            <div class="grid h-12 w-12 place-items-center bg-accent-soft text-primary"><Layers3 :size="23" /></div>
-            <span class="mt-10 font-mono text-[8px] font-[750] tracking-[.1em] text-primary">02 / SYSTEM OVER FEATURES</span>
-            <h3 class="mt-[15px] text-[25px] font-[660] tracking-[-.035em] leading-[1.35]">不堆功能，而是整理流程。</h3>
-            <p class="mt-[15px] text-[13px] leading-[1.8] text-muted">好的产品并不让你看见更多，而是让你在正确的时候只看见正确的东西。</p>
-            <div class="mt-[18px] grid gap-[7px]">
-              <span class="flex items-center gap-2 text-[10px] text-muted before:h-px before:w-3 before:bg-primary before:content-['']">单一主任务</span>
-              <span class="flex items-center gap-2 text-[10px] text-muted before:h-px before:w-3 before:bg-primary before:content-['']">过程随时可追溯</span>
-            </div>
-            <div class="relative mt-auto flex min-h-[105px] items-center justify-center gap-[15px] overflow-hidden border border-line bg-bg text-muted">
-              <i class="h-8 w-8 border border-line-strong bg-panel" /><ArrowRight :size="14" /><i class="h-8 w-8 border border-line-strong bg-panel" /><ArrowRight :size="14" /><i class="h-8 w-8 bg-primary shadow-[0_0_0_6px_var(--app-accent-soft)]" />
-            </div>
-          </article>
-          <article class="flex min-h-[472px] flex-col border-r border-b border-line-strong bg-[color-mix(in_srgb,var(--app-panel)_86%,transparent)] p-8 [transition-delay:140ms] max-[800px]:min-h-[450px] max-[800px]:[transition-delay:0ms] max-[520px]:p-6" data-reveal>
-            <div class="grid h-12 w-12 place-items-center bg-accent-soft text-primary"><Sparkles :size="23" /></div>
-            <span class="mt-10 font-mono text-[8px] font-[750] tracking-[.1em] text-primary">03 / CRAFT IN DETAILS</span>
-            <h3 class="mt-[15px] text-[25px] font-[660] tracking-[-.035em] leading-[1.35]">真正的质感，是细节的合唱。</h3>
-            <p class="mt-[15px] text-[13px] leading-[1.8] text-muted">响应速度、动效节奏、字号间距和错误提示，共同决定了软件是否真的顺手。</p>
-            <div class="mt-[18px] grid gap-[7px]">
-              <span class="flex items-center gap-2 text-[10px] text-muted before:h-px before:w-3 before:bg-primary before:content-['']">反馈尽量即时</span>
-              <span class="flex items-center gap-2 text-[10px] text-muted before:h-px before:w-3 before:bg-primary before:content-['']">动画服务于理解</span>
-            </div>
-            <div class="relative mt-auto flex min-h-[105px] items-center justify-start gap-1.5 overflow-hidden border border-line bg-bg p-[17px]">
-              <div class="mr-auto">
-                <span class="block font-mono text-[7px] text-muted">FEEDBACK</span>
-                <b class="mt-[5px] block text-[31px] leading-none">128<small class="text-[9px] text-muted">ms</small></b>
-              </div>
-              <i class="h-[42px] w-1 bg-primary opacity-20" /><i class="h-[42px] w-1 bg-primary opacity-50" /><i class="h-[42px] w-1 bg-primary opacity-100" />
-            </div>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <!-- ABOUT -->
-    <section id="about" class="bg-panel py-[88px] max-[800px]:py-16">
-      <div class="page-container">
-        <div class="grid grid-cols-[minmax(380px,.85fr)_minmax(0,1.15fr)] items-center gap-[9vw] max-[1100px]:grid-cols-1">
-          <div
-            class="relative min-h-[550px] overflow-hidden border border-line-strong bg-bg bg-[radial-gradient(circle_at_1px_1px,color-mix(in_srgb,var(--app-border-strong)_80%,transparent)_1px,transparent_0)] [background-size:18px_18px] max-[1100px]:w-[min(100%,680px)] max-[800px]:min-h-[480px] max-[520px]:min-h-[400px]"
-            data-reveal
-          >
-            <span class="absolute top-[22px] left-[22px] font-mono text-[8px] tracking-[.1em] text-muted">CHAOLEME / SOFTWARE LAB</span>
-            <div class="absolute right-[-25px] bottom-[-70px] leading-none font-black tracking-[-.16em] text-[color-mix(in_srgb,var(--app-primary)_8%,transparent)] [font-size:430px] max-[800px]:[font-size:310px]">么</div>
-            <div
-              class="absolute top-1/2 left-1/2 grid h-60 w-60 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border border-line-strong bg-[color-mix(in_srgb,var(--app-panel)_88%,transparent)] shadow-[0_35px_80px_var(--app-glow-a)] before:absolute before:h-[330px] before:w-[330px] before:animate-[orbit-spin_26s_linear_infinite] before:rounded-full before:border before:border-dashed before:border-[color-mix(in_srgb,var(--app-primary)_32%,transparent)] before:content-[''] after:absolute after:h-[420px] after:w-[420px] after:animate-[orbit-spin_38s_linear_infinite_reverse] after:rounded-full after:border after:border-dashed after:border-[color-mix(in_srgb,var(--app-primary)_32%,transparent)] after:content-[''] max-[800px]:h-[180px] max-[800px]:w-[180px] max-[800px]:before:h-[250px] max-[800px]:before:w-[250px] max-[800px]:after:h-[320px] max-[800px]:after:w-[320px] max-[520px]:after:hidden"
+          <!-- Left Editorial Copy -->
+          <div class="relative z-10 min-w-0 max-w-[600px]">
+            <a
+              href="#showcase"
+              class="pressable inline-flex min-h-[34px] items-center gap-2.5 rounded-full border border-[var(--stage-line)] bg-[var(--stage-glass)] pr-2.5 pl-3.5 text-[13px] text-[var(--stage-ink-2)] backdrop-blur-md hover:border-[var(--stage-ink-3)] hover:bg-[var(--stage-surface-tint)] hover:text-[var(--stage-ink-1)]"
             >
-              <Cpu :size="28" class="text-primary" />
-              <span class="absolute top-[45px] font-mono text-[8px] tracking-[.1em]">IDEA</span>
-              <i class="absolute font-mono text-[8px] tracking-[.1em] not-italic text-muted">TO</i>
-              <strong class="absolute bottom-[45px] font-mono text-[8px] tracking-[.1em] text-primary">PRODUCT</strong>
-            </div>
-            <div class="absolute right-5 bottom-[18px] left-5 text-center font-mono text-[7px] tracking-[.35em] text-muted">01——02——03——04——05</div>
-          </div>
-          <div data-reveal>
-            <span class="mono-label">03 / ABOUT US</span>
-            <h2 class="mt-[18px] text-[clamp(36px,4.6vw,66px)] font-[670] tracking-[-.055em] leading-[1.1] max-[520px]:text-[35px]">我们是一家小公司，<br />也是一间长期主义的产品工作室。</h2>
-            <p class="mt-[30px] text-[15px] leading-[2] text-muted">
-              “抄了么”关心个人与小团队在真实工作中遇到的小麻烦。我们用设计和工程把这些麻烦一点点磨平，做不庞大、但足够有用的产品。
+              <span class="inline-flex items-center gap-2 border-r border-[var(--stage-line-2)] pr-2.5 font-mono text-[13px] font-medium text-[var(--stage-sky-accent)]">
+                <i class="inline-block h-1.5 w-1.5 rounded-full bg-[var(--stage-signal)] shadow-[0_0_9px_rgba(255,146,0,0.8)]" />
+                2026
+              </span>
+              <span>{{ products.length }} 款本地优先工具持续演进</span>
+              <ChevronRight :size="14" />
+            </a>
+
+            <h1
+              id="studio-brand-title"
+              class="mt-5 mb-4 text-[clamp(62px,8vw,118px)] font-bold tracking-[-0.04em] leading-none text-[var(--stage-ink-1)]"
+            >
+              抄了么
+            </h1>
+
+            <p class="max-w-[19em] text-[clamp(21px,2.4vw,30px)] font-semibold tracking-[-0.02em] leading-[1.35] text-[var(--stage-ink-1)]">
+              把复杂工作流，做成顺手可信赖的工具。
             </p>
-            <div class="mt-[38px] border-t border-line-strong">
-              <div class="grid min-h-[66px] grid-cols-[38px_1fr_auto] items-center gap-[15px] border-b border-line max-[800px]:grid-cols-[30px_1fr]">
-                <span class="font-mono text-[9px] text-primary">01</span><strong class="text-[13px]">从真问题出发</strong><small class="font-mono text-[8px] text-muted max-[800px]:hidden">Real problems first</small>
-              </div>
-              <div class="grid min-h-[66px] grid-cols-[38px_1fr_auto] items-center gap-[15px] border-b border-line max-[800px]:grid-cols-[30px_1fr]">
-                <span class="font-mono text-[9px] text-primary">02</span><strong class="text-[13px]">默认做好细节</strong><small class="font-mono text-[8px] text-muted max-[800px]:hidden">Care is the default</small>
-              </div>
-              <div class="grid min-h-[66px] grid-cols-[38px_1fr_auto] items-center gap-[15px] border-b border-line max-[800px]:grid-cols-[30px_1fr]">
-                <span class="font-mono text-[9px] text-primary">03</span><strong class="text-[13px]">尊重用户的边界</strong><small class="font-mono text-[8px] text-muted max-[800px]:hidden">Respect the boundary</small>
-              </div>
+
+            <p class="mt-4 mb-7 max-w-[500px] text-[16px] leading-[1.8] text-[var(--stage-ink-2)]">
+              独立软件工作室 Chaoleme Studio。<br />
+              从真实工作里的卡点出发，用克制的设计与原生工程打磨开箱顺手的本地工具。
+            </p>
+
+            <div class="flex flex-wrap items-center gap-3.5 max-md:justify-center">
+              <a
+                href="#showcase"
+                class="pressable inline-flex h-12 items-center gap-2.5 rounded-lg bg-[var(--stage-ink-1)] px-5 text-[15px] font-semibold text-[var(--stage-bg)] shadow-[0_0_24px_rgba(146,194,255,0.2)] hover:-translate-y-0.5 hover:bg-[var(--stage-sky-accent)]"
+              >
+                探索产品
+                <ArrowRight :size="17" />
+              </a>
+              <a
+                href="https://github.com/Chaoleme-Studio"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="pressable inline-flex h-12 items-center gap-2 rounded-lg border border-[var(--stage-line-2)] bg-[var(--stage-glass)] px-5 text-[15px] font-semibold text-[var(--stage-ink-1)] backdrop-blur-md hover:-translate-y-0.5 hover:border-[var(--stage-ink-3)] hover:bg-[var(--stage-surface-tint)]"
+              >
+                <Github :size="17" />
+                开源仓库
+              </a>
             </div>
-            <div class="mt-7 grid grid-cols-2 border-t border-l border-line-strong">
-              <div class="grid min-h-[68px] content-between border-r border-b border-line-strong px-[13px] py-[11px]">
-                <span class="font-mono text-[7px] tracking-[.08em] text-primary">TYPE</span><strong class="text-[11px]">独立软件工作室</strong>
-              </div>
-              <div class="grid min-h-[68px] content-between border-r border-b border-line-strong px-[13px] py-[11px]">
-                <span class="font-mono text-[7px] tracking-[.08em] text-primary">METHOD</span><strong class="text-[11px]">设计 × 工程一体</strong>
-              </div>
-              <div class="grid min-h-[68px] content-between border-r border-b border-line-strong px-[13px] py-[11px]">
-                <span class="font-mono text-[7px] tracking-[.08em] text-primary">HORIZON</span><strong class="text-[11px]">长期维护与小步演进</strong>
-              </div>
-              <div class="grid min-h-[68px] content-between border-r border-b border-line-strong px-[13px] py-[11px]">
-                <span class="font-mono text-[7px] tracking-[.08em] text-primary">BASE</span><strong class="text-[11px]">China / Remote</strong>
-              </div>
+
+            <!-- Subtle mono quick-copy line (AwAUI Hero signature detail) -->
+            <div class="mt-4 inline-flex items-center gap-2 text-xs text-[var(--stage-ink-3)] max-md:justify-center">
+              <Terminal :size="14" class="shrink-0" />
+              <code class="font-mono text-[13px]">github.com/Chaoleme-Studio</code>
+              <button
+                type="button"
+                class="pressable inline-grid h-7 w-7 cursor-pointer place-items-center rounded-md hover:bg-[var(--stage-glass)] hover:text-[var(--stage-ink-1)]"
+                :title="copiedCmd ? '已复制' : '复制组织主页地址'"
+                aria-label="复制组织主页地址"
+                @click="copyOrgCommand"
+              >
+                <Check v-if="copiedCmd" :size="14" class="text-success" />
+                <Copy v-else :size="14" />
+              </button>
+            </div>
+
+            <!-- Dev-only 3D「抄」font preview picker (stripped from production builds) -->
+            <div
+              v-if="isDev"
+              class="mt-4 flex flex-wrap items-center gap-1.5 max-md:justify-center"
+              aria-label="本地预览切换 3D 字体"
+            >
+              <span class="mr-1 font-mono text-[11px] text-[var(--stage-ink-3)]">字体试看</span>
+              <button
+                v-for="opt in chaoFontOptions"
+                :key="opt.id"
+                type="button"
+                class="pressable cursor-pointer rounded-full border px-2.5 py-1 text-[12px] font-medium backdrop-blur-md transition-[background-color,border-color,color] duration-150"
+                :class="
+                  activeChaoFont === opt.id
+                    ? 'border-[var(--stage-ink-1)] bg-[var(--stage-ink-1)] text-[var(--stage-bg)]'
+                    : 'border-[var(--stage-line-2)] bg-[var(--stage-glass)] text-[var(--stage-ink-2)] hover:border-[var(--stage-ink-3)] hover:text-[var(--stage-ink-1)]'
+                "
+                @click="selectChaoFont(opt.id)"
+              >
+                {{ opt.label }}
+              </button>
             </div>
           </div>
+        </section>
+
+        <!-- Bottom Horizon Jump Strip (descending chevron + platforms) -->
+        <a href="#showcase" class="cosmic-jump" aria-label="向下滚动浏览产品">
+          <span class="inline-flex items-center gap-2 font-semibold text-[var(--stage-sky-accent)]">
+            <ChevronsDown :size="18" class="cosmic-descend" />
+            向下浏览产品
+          </span>
+          <span class="inline-flex items-center gap-2">
+            <Laptop :size="16" class="opacity-75" />
+            Windows · macOS · Linux
+          </span>
+          <span class="inline-flex items-center gap-2">
+            <HardDrive :size="16" class="opacity-75" />
+            Local-first 本地优先
+          </span>
+          <span class="hidden items-center gap-2 sm:inline-flex">
+            <ShieldCheck :size="16" class="opacity-75" />
+            隐私可控 · 端到端加密
+          </span>
+          <span class="hidden items-center gap-2 lg:inline-flex">
+            <Layers :size="16" class="opacity-75" />
+            桌面 · 网页 · 扩展 · 移动
+          </span>
+        </a>
+      </div>
+
+      <!-- Sticky Scroll-Driven Showcase Track (glides smoothly over the live 3D starfield sky) -->
+      <section id="showcase" ref="trackRef" class="cosmic-track" aria-labelledby="showcase-title">
+        <div ref="panelRef" class="cosmic-panel">
+          <header class="text-center">
+            <h2
+              id="showcase-title"
+              class="text-[clamp(28px,3.6vw,42px)] font-bold tracking-[-0.03em] leading-[1.22] text-[var(--stage-ink-1)]"
+            >
+              一套克制设计，六款趁手工具
+            </h2>
+            <p class="mt-2 text-sm text-[var(--stage-ink-2)] sm:text-[15px]">
+              涵盖桌面实拍、主题皮肤渲染与跨端架构预览，点击上方标签自由切换查看每一款工具。
+            </p>
+          </header>
+
+          <FeaturedCarousel />
+        </div>
+      </section>
+    </div>
+
+    <!-- ================================================================
+         PRODUCT MATRIX (Solid Clean Surface Below the Cosmic Stage)
+         ================================================================ -->
+    <section id="products" class="border-t border-line bg-bg py-20 sm:py-24">
+      <div class="page-container">
+        <header class="mb-12 flex flex-col justify-between gap-4 md:flex-row md:items-end" data-reveal>
+          <div>
+            <span class="kicker">01 / Products</span>
+            <h2 class="mt-3 text-[clamp(28px,3.6vw,42px)] font-bold tracking-[-0.025em] leading-[1.15] text-ink">
+              产品矩阵与开源项目
+            </h2>
+          </div>
+          <p class="max-w-[420px] text-sm leading-relaxed text-muted">
+            核心桌面工具已在 GitHub 开源，在线服务产品支持直接访问体验。
+          </p>
+        </header>
+
+        <!-- Top 3 Flagship Real-Screenshot Cards -->
+        <div class="grid gap-6">
+          <article
+            v-for="item in featuredProducts"
+            :key="item.slug"
+            class="hover-lift grid overflow-hidden rounded-2xl border border-line bg-surface shadow-sm-app lg:grid-cols-[minmax(0,0.88fr)_minmax(0,1.12fr)]"
+            data-reveal
+          >
+            <div class="flex flex-col justify-between p-6 sm:p-8 lg:p-10">
+              <div>
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div class="flex items-center gap-3">
+                    <img
+                      v-if="item.iconImage"
+                      :src="item.iconImage"
+                      alt=""
+                      class="h-10 w-10 rounded-xl border border-line object-cover"
+                    />
+                    <span
+                      v-else
+                      class="grid h-10 w-10 place-items-center rounded-xl bg-accent-soft text-accent"
+                    >
+                      <component :is="item.icon" :size="20" />
+                    </span>
+                    <div>
+                      <span class="font-mono text-xs font-semibold text-accent tabular-nums">
+                        {{ item.index }} · {{ item.category }}
+                      </span>
+                      <div class="flex items-center gap-2">
+                        <h3 class="text-xl font-bold tracking-tight text-ink sm:text-2xl">{{ item.name }}</h3>
+                        <span class="rounded-md bg-surface-soft px-2 py-0.5 font-mono text-xs font-medium text-muted">
+                          {{ item.version }}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                  <span class="rounded-full border border-accent-border bg-accent-soft px-2.5 py-0.5 text-xs font-semibold text-accent">
+                    {{ item.statusLabel }}
+                  </span>
+                </div>
+
+                <p class="mt-5 text-base font-semibold leading-snug text-ink">
+                  {{ item.tagline }}
+                </p>
+                <p class="mt-2.5 text-sm leading-relaxed text-muted">
+                  {{ item.description }}
+                </p>
+
+                <ul class="mt-5 grid gap-2 text-sm text-ink-secondary">
+                  <li v-for="hl in item.highlights" :key="hl" class="flex items-start gap-2">
+                    <Check :size="15" class="mt-0.5 shrink-0 text-accent" />
+                    <span>{{ hl }}</span>
+                  </li>
+                </ul>
+              </div>
+
+              <div class="mt-7 flex flex-wrap items-center gap-2.5 border-t border-line pt-5">
+                <RouterLink
+                  :to="`/products/${item.slug}`"
+                  class="pressable inline-flex h-9 items-center gap-1.5 rounded-lg bg-ink px-4 text-xs font-semibold text-surface hover:opacity-90"
+                >
+                  查看详情
+                  <ArrowUpRight :size="14" />
+                </RouterLink>
+                <a
+                  v-if="item.releaseUrl"
+                  :href="item.releaseUrl"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="pressable inline-flex h-9 items-center gap-1.5 rounded-lg border border-line-strong bg-surface px-3.5 text-xs font-semibold text-ink-secondary hover:border-accent-border hover:text-accent"
+                >
+                  下载发行版
+                  <ArrowUpRight :size="14" />
+                </a>
+                <a
+                  v-if="item.githubUrl"
+                  :href="item.githubUrl"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="pressable inline-flex h-9 items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-xs font-medium text-muted hover:border-line-strong hover:text-ink"
+                >
+                  <Github :size="14" />
+                  源码
+                </a>
+              </div>
+            </div>
+
+            <div class="flex items-center border-t border-line bg-surface-soft/60 p-4 sm:p-6 lg:border-t-0 lg:border-l">
+              <div class="aspect-[16/10] w-full">
+                <ProductVisual :type="item.slug" />
+              </div>
+            </div>
+          </article>
         </div>
 
-        <!-- JOIN / 来坐坐 -->
+        <!-- Ecosystem 3 Products (with real crisp preview screenshots!) -->
+        <div class="mt-6 grid gap-6 md:grid-cols-3">
+          <article
+            v-for="item in ecosystemProducts"
+            :key="item.slug"
+            class="hover-lift flex flex-col justify-between overflow-hidden rounded-2xl border border-line bg-surface shadow-sm-app"
+            data-reveal
+          >
+            <RouterLink
+              :to="`/products/${item.slug}`"
+              class="block border-b border-line bg-surface-soft/60 p-3"
+            >
+              <div class="aspect-[16/10] w-full overflow-hidden rounded-lg border border-line bg-surface">
+                <img
+                  v-if="item.previewImage"
+                  :src="item.previewImage"
+                  :alt="`${item.name} 真实界面预览`"
+                  class="block h-full w-full object-cover object-top"
+                  loading="lazy"
+                />
+              </div>
+            </RouterLink>
+
+            <div class="flex flex-1 flex-col justify-between p-6">
+              <div>
+                <div class="flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-3">
+                    <img
+                      v-if="item.iconImage"
+                      :src="item.iconImage"
+                      alt=""
+                      class="h-10 w-10 rounded-xl border border-line object-cover"
+                    />
+                    <span
+                      v-else
+                      class="grid h-10 w-10 place-items-center rounded-xl bg-accent-soft text-accent"
+                    >
+                      <component :is="item.icon" :size="20" />
+                    </span>
+                    <div>
+                      <h3 class="text-lg font-bold tracking-tight text-ink">{{ item.name }}</h3>
+                      <span class="font-mono text-xs text-muted">{{ item.category }} · {{ item.version }}</span>
+                    </div>
+                  </div>
+                  <span class="rounded-full border border-line bg-surface-soft px-2.5 py-0.5 text-xs font-medium text-ink-secondary">
+                    {{ item.statusLabel }}
+                  </span>
+                </div>
+
+                <p class="mt-4 text-sm font-semibold text-ink">{{ item.tagline }}</p>
+                <p class="mt-2 text-sm leading-relaxed text-muted">{{ item.description }}</p>
+
+                <div class="mt-4 flex flex-wrap gap-1.5">
+                  <span
+                    v-for="tag in item.tags"
+                    :key="tag"
+                    class="rounded-md bg-surface-soft px-2 py-1 text-xs font-medium text-ink-secondary"
+                  >
+                    {{ tag }}
+                  </span>
+                </div>
+              </div>
+
+              <div class="mt-6 flex flex-wrap items-center gap-2 border-t border-line pt-4">
+                <RouterLink
+                  :to="`/products/${item.slug}`"
+                  class="pressable inline-flex h-9 items-center gap-1.5 rounded-lg border border-line-strong bg-surface px-3.5 text-xs font-semibold text-ink hover:border-accent-border hover:bg-accent-soft hover:text-accent"
+                >
+                  了解详情
+                  <ArrowUpRight :size="14" />
+                </RouterLink>
+                <a
+                  v-if="item.liveUrl"
+                  :href="item.liveUrl"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="pressable inline-flex h-9 items-center gap-1.5 rounded-lg bg-ink px-3.5 text-xs font-semibold text-surface hover:opacity-90"
+                >
+                  访问站点
+                  <ArrowUpRight :size="14" />
+                </a>
+                <a
+                  v-else-if="item.githubUrl"
+                  :href="item.githubUrl"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="pressable inline-flex h-9 items-center gap-1.5 rounded-lg bg-ink px-3.5 text-xs font-semibold text-surface hover:opacity-90"
+                >
+                  <Github :size="14" />
+                  GitHub
+                </a>
+              </div>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- PRINCIPLES — AwAUI-style numbered guide list -->
+    <section id="principles" class="border-y border-line bg-surface py-20 sm:py-24">
+      <div class="page-container">
+        <div class="grid gap-12 lg:grid-cols-[minmax(0,0.72fr)_minmax(0,1.28fr)] lg:gap-16">
+          <div data-reveal>
+            <span class="kicker">02 / Principles</span>
+            <h2 class="mt-3 text-[clamp(28px,3.4vw,40px)] font-bold tracking-[-0.025em] leading-[1.16] text-ink">
+              我们在意什么
+            </h2>
+            <p class="mt-4 text-sm leading-[1.85] text-ink-secondary">
+              不追求喧宾夺主的奇观，而是把每一次点击、每一次等待、每一份本地数据边界都打磨到符合直觉。
+            </p>
+          </div>
+
+          <div class="divide-y divide-line border-t border-b border-line" data-reveal>
+            <article
+              v-for="p in principles"
+              :key="p.index"
+              class="group grid gap-2 py-6 sm:grid-cols-[46px_minmax(0,1fr)_auto] sm:items-start sm:gap-6"
+            >
+              <span class="font-mono text-xs font-semibold text-muted tabular-nums sm:pt-1">
+                {{ p.index }}
+              </span>
+              <div>
+                <h3 class="text-base font-bold text-ink transition-colors duration-150 group-hover:text-accent sm:text-lg">
+                  {{ p.title }}
+                </h3>
+                <p class="mt-1.5 text-sm leading-relaxed text-muted">{{ p.desc }}</p>
+              </div>
+              <span class="hidden self-center font-mono text-xs text-muted sm:inline">
+                {{ p.tag }}
+              </span>
+            </article>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ABOUT & CONTACT -->
+    <section id="about" class="bg-bg py-20 sm:py-24">
+      <div class="page-container">
         <div
-          class="mt-24 grid grid-cols-[minmax(0,.95fr)_minmax(0,1.15fr)] items-center gap-[6vw] overflow-hidden rounded-[26px] border border-line-strong bg-[radial-gradient(90%_120%_at_100%_0,var(--app-accent-soft),transparent_50%),color-mix(in_srgb,var(--app-elevated)_60%,var(--app-bg))] p-[52px] max-[1000px]:grid-cols-1 max-[1000px]:gap-[34px] max-[1000px]:p-[34px] max-[560px]:mt-[70px] max-[560px]:rounded-[20px] max-[560px]:p-6"
+          class="grid items-center gap-10 rounded-2xl border border-line bg-surface p-7 shadow-sm-app sm:p-10 lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)] lg:gap-12 lg:p-12"
           data-reveal
         >
           <div>
-            <span class="mono-label">JOIN US / 来坐坐</span>
-            <h2 class="mt-4 text-[clamp(28px,3.6vw,46px)] font-bold tracking-[-.045em] leading-[1.12]">下班想来抄了么坐坐？<br />扫码就行。</h2>
-            <p class="mt-[18px] max-w-[410px] text-[15px] leading-[1.85] text-muted">不管是想聊聊产品、反馈个 bug，还是单纯来玩——群里随时欢迎你。有事没事，都可以来。</p>
-            <div class="mt-[26px] flex flex-wrap gap-2.5">
+            <span class="kicker">03 / Studio & Contact</span>
+            <h2 class="mt-3 text-[clamp(26px,3.2vw,38px)] font-bold tracking-[-0.025em] leading-[1.18] text-ink">
+              下班想来抄了么坐坐？<br />扫码就行。
+            </h2>
+            <p class="mt-4 text-sm leading-[1.85] text-ink-secondary">
+              不管是想聊聊产品、提个 Bug、交流本地工具开发，还是单纯来玩——群里随时欢迎你。
+            </p>
+
+            <div class="mt-6 flex flex-wrap gap-2.5">
               <a
-                class="pressable inline-flex min-h-[42px] items-center gap-2 rounded-full border border-line-strong bg-panel px-4 text-[13px] font-[650] hover:border-primary hover:text-primary"
+                class="pressable inline-flex h-10 items-center gap-2 rounded-xl border border-line-strong bg-bg px-4 text-xs font-semibold text-ink hover:border-accent-border hover:text-accent"
                 href="https://www.chaoleme.cn"
                 target="_blank"
-                rel="noopener"
-              ><Globe :size="15" class="text-primary" /> www.chaoleme.cn</a>
+                rel="noopener noreferrer"
+              >
+                <Globe :size="15" class="text-accent" />
+                www.chaoleme.cn
+              </a>
               <a
-                class="pressable inline-flex min-h-[42px] items-center gap-2 rounded-full border border-line-strong bg-panel px-4 text-[13px] font-[650] hover:border-primary hover:text-primary"
+                class="pressable inline-flex h-10 items-center gap-2 rounded-xl border border-line-strong bg-bg px-4 text-xs font-semibold text-ink hover:border-accent-border hover:text-accent"
                 href="mailto:chaoleme@qq.com"
-              ><Mail :size="15" class="text-primary" /> chaoleme@qq.com</a>
+              >
+                <Mail :size="15" class="text-accent" />
+                chaoleme@qq.com
+              </a>
+              <a
+                class="pressable inline-flex h-10 items-center gap-2 rounded-xl border border-line-strong bg-bg px-4 text-xs font-semibold text-ink hover:border-accent-border hover:text-accent"
+                href="https://github.com/Chaoleme-Studio"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <Github :size="15" class="text-accent" />
+                Chaoleme-Studio
+              </a>
             </div>
           </div>
-          <div class="grid grid-cols-3 gap-4 max-[560px]:grid-cols-1 max-[560px]:gap-3">
-            <figure class="m-0 grid gap-3 rounded-[18px] border border-line bg-panel p-4 text-center shadow-[0_18px_40px_rgba(20,20,30,.08)] transition-[transform,box-shadow] duration-200 hover:-translate-y-1 hover:shadow-[0_26px_54px_rgba(20,20,30,.13)] max-[560px]:grid-cols-[84px_1fr] max-[560px]:items-center max-[560px]:text-left">
-              <div class="relative aspect-square overflow-hidden rounded-xl bg-white after:pointer-events-none after:absolute after:inset-0 after:rounded-xl after:shadow-[inset_0_0_0_1px_rgba(0,0,0,.06)] after:content-['']">
-                <img class="block h-full w-full object-contain" src="/contact/wechat.webp" alt="微信二维码" width="200" height="200" />
+
+          <div class="grid gap-4 sm:grid-cols-3">
+            <figure
+              v-for="c in contacts"
+              :key="c.title"
+              class="hover-lift m-0 flex flex-row items-center gap-4 rounded-2xl border border-line bg-bg p-4 sm:flex-col sm:text-center"
+            >
+              <div class="aspect-square w-20 shrink-0 overflow-hidden rounded-xl border border-line bg-white p-1.5 sm:w-full">
+                <img :src="c.image" :alt="c.alt" class="block h-full w-full object-contain" width="200" height="200" loading="lazy" />
               </div>
-              <figcaption class="grid gap-[3px] max-[560px]:content-center">
-                <strong class="text-sm text-[#2f9e6b]">加我微信</strong><small class="text-[11px] text-muted">产品有问题，直接找我</small>
-              </figcaption>
-            </figure>
-            <figure class="m-0 grid gap-3 rounded-[18px] border border-line bg-panel p-4 text-center shadow-[0_18px_40px_rgba(20,20,30,.08)] transition-[transform,box-shadow] duration-200 hover:-translate-y-1 hover:shadow-[0_26px_54px_rgba(20,20,30,.13)] max-[560px]:grid-cols-[84px_1fr] max-[560px]:items-center max-[560px]:text-left">
-              <div class="relative aspect-square overflow-hidden rounded-xl bg-white after:pointer-events-none after:absolute after:inset-0 after:rounded-xl after:shadow-[inset_0_0_0_1px_rgba(0,0,0,.06)] after:content-['']">
-                <img class="block h-full w-full object-contain" src="/contact/wechat-group.webp" alt="微信群二维码" width="200" height="200" />
-              </div>
-              <figcaption class="grid gap-[3px] max-[560px]:content-center">
-                <strong class="text-sm text-[#12b3a8]">微信群</strong><small class="text-[11px] text-muted">下班想来都可以来</small>
-              </figcaption>
-            </figure>
-            <figure class="m-0 grid gap-3 rounded-[18px] border border-line bg-panel p-4 text-center shadow-[0_18px_40px_rgba(20,20,30,.08)] transition-[transform,box-shadow] duration-200 hover:-translate-y-1 hover:shadow-[0_26px_54px_rgba(20,20,30,.13)] max-[560px]:grid-cols-[84px_1fr] max-[560px]:items-center max-[560px]:text-left">
-              <div class="relative aspect-square overflow-hidden rounded-xl bg-white after:pointer-events-none after:absolute after:inset-0 after:rounded-xl after:shadow-[inset_0_0_0_1px_rgba(0,0,0,.06)] after:content-['']">
-                <img class="block h-full w-full object-contain" src="/contact/qq-group.webp" alt="QQ 群二维码" width="200" height="200" />
-              </div>
-              <figcaption class="grid gap-[3px] max-[560px]:content-center">
-                <strong class="text-sm text-[#4876ff]">QQ 群</strong><small class="text-[11px] text-muted">扫码加入一起唠</small>
+              <figcaption class="min-w-0">
+                <strong class="block text-sm font-semibold text-ink">{{ c.title }}</strong>
+                <span class="mt-1 block text-xs leading-relaxed text-muted">{{ c.desc }}</span>
               </figcaption>
             </figure>
           </div>

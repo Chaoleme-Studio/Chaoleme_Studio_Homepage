@@ -4,7 +4,9 @@ dist/
 .venv-deploy/
 __pycache__/
 .DS_Store
+.local/
 *.local
+.env.*.local
 .dev.vars*
 !.dev.vars.example
 .wrangler/

@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { ArrowUpRight, Menu, X } from "lucide-vue-next";
-import { ref, watch } from "vue";
+import { ArrowUpRight, Github, Menu, X } from "lucide-vue-next";
+import { onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import BrandMark from "./components/BrandMark.vue";
+import PrivateLauncher from "./components/PrivateLauncher.vue";
 import ThemeControl from "./components/ThemeControl.vue";
 import { initializeTheme } from "./composables/useTheme";
 
@@ -10,60 +11,105 @@ initializeTheme();
 
 const route = useRoute();
 const mobileMenuOpen = ref(false);
+const scrolled = ref(false);
+const launcherRef = ref<InstanceType<typeof PrivateLauncher> | null>(null);
 
-watch(() => route.fullPath, () => {
-  mobileMenuOpen.value = false;
+// Silent 5-click trigger on the header BrandMark within 2 seconds (no visible UI hint)
+let brandClickCount = 0;
+let brandClickResetTimer: number | undefined;
+
+function handleBrandClick(event: MouseEvent) {
+  brandClickCount += 1;
+  window.clearTimeout(brandClickResetTimer);
+  if (brandClickCount >= 5) {
+    event.preventDefault();
+    brandClickCount = 0;
+    launcherRef.value?.open();
+    return;
+  }
+  brandClickResetTimer = window.setTimeout(() => {
+    brandClickCount = 0;
+  }, 2000);
+}
+
+function updateScroll() {
+  scrolled.value = window.scrollY > 12;
+}
+
+onMounted(() => {
+  updateScroll();
+  window.addEventListener("scroll", updateScroll, { passive: true });
 });
 
-const navLinkClass =
-  "relative px-3.5 py-2 text-[13px] font-[620] text-muted transition-colors duration-150 hover:text-ink " +
-  "after:absolute after:right-3.5 after:bottom-[3px] after:left-3.5 after:h-px after:origin-right after:scale-x-0 " +
-  "after:bg-primary after:transition-transform after:duration-200 after:content-[''] hover:after:origin-left hover:after:scale-x-100";
+onBeforeUnmount(() => {
+  window.removeEventListener("scroll", updateScroll);
+});
 
-const mobileLinkClass =
-  "flex items-center gap-[18px] border-b border-line px-6 py-4 text-sm font-bold last:border-b-0";
+watch(
+  () => route.fullPath,
+  () => {
+    mobileMenuOpen.value = false;
+  },
+);
+
+const navLinkClass =
+  "pressable rounded-lg px-3 py-1.5 text-sm font-medium text-ink-secondary hover:bg-ink/5 hover:text-ink";
 </script>
 
 <template>
-  <div class="min-h-screen bg-bg">
+  <div class="flex min-h-screen flex-col bg-bg text-ink">
     <header
-      class="sticky top-0 z-50 h-(--header-height) border-b border-line bg-[color-mix(in_srgb,var(--app-bg)_82%,transparent)] backdrop-blur-[18px] backdrop-saturate-[1.3]"
+      class="fixed top-0 right-0 left-0 z-50 h-(--header-height) border-b transition-[background-color,border-color] duration-200"
+      :class="
+        scrolled || mobileMenuOpen
+          ? 'border-line bg-surface/88 backdrop-blur-xl backdrop-saturate-150'
+          : 'border-transparent bg-[color-mix(in_srgb,var(--stage-bg)_58%,transparent)] backdrop-blur-md'
+      "
     >
-      <div
-        class="mx-auto grid h-full w-[min(100%_-_32px,1540px)] grid-cols-[1fr_auto_1fr] items-center gap-6 max-[1100px]:grid-cols-[1fr_auto] max-[800px]:w-[calc(100%_-_24px)]"
-      >
-        <RouterLink class="pressable inline-flex w-max items-center gap-[11px]" to="/" aria-label="抄了么首页">
-          <BrandMark :size="36" />
-          <span class="grid gap-px max-[800px]:hidden">
-            <strong class="text-sm tracking-[0.06em]">抄了么</strong>
-            <small class="text-[9px] font-[750] tracking-[0.17em] text-muted">CHAOLEME LAB</small>
-          </span>
-        </RouterLink>
+      <div class="page-container flex h-full items-center justify-between gap-4">
+        <div class="flex items-center gap-7">
+          <RouterLink
+            class="pressable inline-flex items-center gap-2.5 select-none"
+            to="/"
+            aria-label="抄了么首页"
+            @click="handleBrandClick"
+          >
+            <BrandMark :size="30" />
+            <span class="flex items-baseline gap-2">
+              <strong class="text-[15px] font-bold tracking-tight text-ink">抄了么</strong>
+              <span class="hidden font-mono text-xs text-muted sm:inline">Chaoleme</span>
+            </span>
+          </RouterLink>
 
-        <nav class="flex items-center gap-[5px] max-[1100px]:hidden" aria-label="主导航">
-          <RouterLink :class="navLinkClass" to="/#products">产品</RouterLink>
-          <RouterLink :class="navLinkClass" to="/#principles">我们在意什么</RouterLink>
-          <RouterLink :class="navLinkClass" to="/#about">关于我们</RouterLink>
-        </nav>
+          <nav class="hidden items-center gap-0.5 md:flex" aria-label="主导航">
+            <RouterLink :class="navLinkClass" to="/#showcase">产品预览</RouterLink>
+            <RouterLink :class="navLinkClass" to="/#products">产品矩阵</RouterLink>
+            <RouterLink :class="navLinkClass" to="/#principles">理念</RouterLink>
+            <RouterLink :class="navLinkClass" to="/#about">联系我们</RouterLink>
+          </nav>
+        </div>
 
-        <div class="flex items-center justify-end gap-2">
+        <div class="flex items-center gap-2">
           <ThemeControl />
           <a
-            class="pressable inline-flex min-h-[38px] items-center gap-1.5 border border-line-strong bg-panel px-[13px] text-xs font-bold hover:border-primary max-[800px]:hidden"
-            href="mailto:chaoleme@qq.com"
+            class="pressable inline-flex h-9 items-center gap-1.5 rounded-lg bg-ink px-3.5 text-xs font-semibold text-surface hover:opacity-90"
+            href="https://github.com/Chaoleme-Studio"
+            target="_blank"
+            rel="noopener noreferrer"
           >
-            联系我们
-            <ArrowUpRight :size="14" />
+            <Github :size="15" />
+            <span class="hidden sm:inline">GitHub</span>
+            <ArrowUpRight :size="13" class="opacity-70" />
           </a>
           <button
             type="button"
-            class="pressable hidden h-[38px] w-[38px] place-items-center border border-line bg-panel max-[1100px]:grid"
+            class="pressable inline-grid h-9 w-9 cursor-pointer place-items-center rounded-lg border border-line bg-surface text-ink-secondary md:hidden"
             :aria-expanded="mobileMenuOpen"
             aria-label="打开导航"
             @click="mobileMenuOpen = !mobileMenuOpen"
           >
-            <X v-if="mobileMenuOpen" :size="19" />
-            <Menu v-else :size="19" />
+            <X v-if="mobileMenuOpen" :size="18" />
+            <Menu v-else :size="18" />
           </button>
         </div>
       </div>
@@ -71,44 +117,68 @@ const mobileLinkClass =
       <Transition name="mobile-nav">
         <nav
           v-if="mobileMenuOpen"
-          class="mobile-nav absolute top-[calc(100%+1px)] right-0 left-0 grid origin-top border-b border-line bg-panel shadow-app"
+          class="absolute top-full right-0 left-0 border-b border-line bg-surface p-3 shadow-md-app md:hidden"
           aria-label="移动端导航"
         >
-          <RouterLink :class="mobileLinkClass" to="/#products"><span class="font-mono text-[10px] text-primary">01</span>产品</RouterLink>
-          <RouterLink :class="mobileLinkClass" to="/#principles"><span class="font-mono text-[10px] text-primary">02</span>我们在意什么</RouterLink>
-          <RouterLink :class="mobileLinkClass" to="/#about"><span class="font-mono text-[10px] text-primary">03</span>关于我们</RouterLink>
-          <a :class="mobileLinkClass" href="mailto:chaoleme@qq.com"><span class="font-mono text-[10px] text-primary">04</span>联系我们</a>
+          <div class="page-container grid gap-1">
+            <RouterLink class="rounded-lg px-3 py-2.5 text-sm font-medium text-ink hover:bg-surface-soft" to="/#showcase">
+              产品预览
+            </RouterLink>
+            <RouterLink class="rounded-lg px-3 py-2.5 text-sm font-medium text-ink hover:bg-surface-soft" to="/#products">
+              产品矩阵
+            </RouterLink>
+            <RouterLink class="rounded-lg px-3 py-2.5 text-sm font-medium text-ink hover:bg-surface-soft" to="/#principles">
+              工程理念
+            </RouterLink>
+            <RouterLink class="rounded-lg px-3 py-2.5 text-sm font-medium text-ink hover:bg-surface-soft" to="/#about">
+              联系我们
+            </RouterLink>
+          </div>
         </nav>
       </Transition>
     </header>
 
-    <main>
+    <!-- Non-home routes need top offset for the fixed header; Home handles it seamlessly inside .cosmic-intro -->
+    <main class="flex-1" :class="route.name === 'home' ? '' : 'pt-(--header-height)'">
       <RouterView />
     </main>
 
-    <footer class="border-t border-line bg-bg">
-      <div
-        class="page-container flex min-h-[190px] items-center justify-between gap-10 max-[800px]:min-h-[230px] max-[800px]:flex-col max-[800px]:items-start max-[800px]:justify-center"
-      >
-        <div class="flex items-center gap-3.5">
-          <BrandMark :size="42" />
-          <div class="grid gap-1">
-            <strong class="text-sm">抄了么科技</strong>
-            <span class="text-[11px] text-muted">把复杂的事，做得更顺手。</span>
-            <a
-              class="mt-1 w-max border-b border-transparent text-xs font-[650] text-primary hover:border-current"
-              href="https://www.chaoleme.cn"
-              target="_blank"
-              rel="noopener"
-            >www.chaoleme.cn</a>
+    <footer class="border-t border-line bg-surface">
+      <div class="page-container flex flex-col items-start justify-between gap-6 py-10 sm:flex-row sm:items-center">
+        <div class="flex items-center gap-3">
+          <BrandMark :size="36" />
+          <div>
+            <strong class="block text-sm font-semibold text-ink">抄了么工作室 · Chaoleme Studio</strong>
+            <p class="mt-0.5 text-xs text-muted">把真实工作流里的麻烦，做成克制、顺手、可信赖的本地软件。</p>
           </div>
         </div>
-        <div class="flex flex-wrap justify-end gap-x-7 gap-y-2 font-mono text-[7px] tracking-[.08em] text-muted max-[800px]:justify-start">
-          <a class="text-primary" href="https://www.chaoleme.cn" target="_blank" rel="noopener">WWW.CHAOLEME.CN</a>
-          <span>独立软件工作室 · CHINA</span>
+
+        <div class="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-muted">
+          <a
+            class="font-medium text-ink-secondary hover:text-accent"
+            href="https://www.chaoleme.cn"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            www.chaoleme.cn
+          </a>
+          <a
+            class="font-medium text-ink-secondary hover:text-accent"
+            href="https://github.com/Chaoleme-Studio"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            GitHub
+          </a>
+          <a class="font-medium text-ink-secondary hover:text-accent" href="mailto:chaoleme@qq.com">
+            chaoleme@qq.com
+          </a>
           <span>© {{ new Date().getFullYear() }} 抄了么</span>
         </div>
       </div>
     </footer>
+
+    <!-- Zero-leak private launcher (opened via Cmd/Ctrl+Shift+K or 5x BrandMark click) -->
+    <PrivateLauncher ref="launcherRef" />
   </div>
 </template>
