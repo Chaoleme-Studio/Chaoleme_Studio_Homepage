@@ -615,7 +615,7 @@ const contacts = [
                   <ArrowUpRight :size="14" />
                 </RouterLink>
                 <a
-                  v-if="item.liveUrl"
+                  v-if="item.liveUrl && item.slug !== 'chatinsight'"
                   :href="item.liveUrl"
                   target="_blank"
                   rel="noopener noreferrer"

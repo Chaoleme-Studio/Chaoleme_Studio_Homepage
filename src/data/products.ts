@@ -134,7 +134,7 @@ export const products: Product[] = [
       "面向创作者与运营团队的多平台自动发布流水线，统一管理素材、文案与平台选择器，省去重复上传与填表。",
     longDescription:
       "PubFlow Pro 把原本繁琐的「逐个平台打开网页、上传视频、填标题、加标签、盯进度」收进一条可复用的自动化流水线。配合浏览器扩展与桌面原生引擎，支持动态选择器热更新、发布状态追踪与多设备授权管理。",
-    version: "v2.0",
+    version: "v3.0.1",
     platform: "浏览器扩展 · 原生端 · 官网服务",
     statusLabel: "在线服务",
     featured: false,
@@ -191,7 +191,7 @@ export const products: Product[] = [
       "支持端到端加密与自托管的跨设备剪贴板同步工具，覆盖 macOS、Windows、Linux、Android 与网页端。",
     longDescription:
       "ClipCascade_go 用 Go 重构了服务端与轻量化桌面端，配合 Android 客户端与网页剪贴板面板，提供局域网与公网无缝同步体验。全程支持端到端加密（E2EE）与 Docker 一键自部署，复制即同步，告别文件传输助手。",
-    version: "v2.9",
+    version: "v2.10",
     platform: "macOS / Windows / Linux / Android / Web",
     statusLabel: "开源自部署",
     featured: false,
