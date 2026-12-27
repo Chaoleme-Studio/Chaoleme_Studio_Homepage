@@ -6,7 +6,8 @@ export type ProductSlug =
   | "eyes-on-me"
   | "pubflow"
   | "chatinsight"
-  | "clipcascade";
+  | "clipcascade"
+  | "qin";
 
 export interface Product {
   slug: ProductSlug;
@@ -208,6 +209,34 @@ export const products: Product[] = [
       { label: "复制即达", value: "桌面与手机剪贴板实时双向同步" },
       { label: "端到端加密", value: "本地加密传输，确保剪贴板隐私安全" },
       { label: "轻量自托管", value: "Go 单文件服务端 + 网页控制台，随手部署" },
+    ],
+  },
+  {
+    slug: "qin",
+    index: "07",
+    name: "秦王扫六合",
+    englishName: "PERSONAL KNOWLEDGE VAULT",
+    category: "知识库",
+    tagline: "把散落各平台的收藏、文档与网页，统一收进一座私人知识库。",
+    description:
+      "一体化多端个人知识与采集工作台，整合浏览器扩展、移动端分享与 API，并行支持混合检索、树推理与知识图谱。",
+    longDescription:
+      "秦王扫六合（秦简）仍在持续打磨中，目标是把微信、网页、视频与本地文档的碎片收藏汇集到统一底座。新版后端基于 .NET 11 + SQLite，配合 Vue 3 工作台与浏览器扩展，支持混合检索（BM25 / 向量 / PageIndex / 图谱），原始资料完全掌握在自己手里。",
+    version: "v2 dev",
+    platform: "Web · 浏览器扩展 · 移动端 · 自托管",
+    statusLabel: "开发中",
+    featured: false,
+    icon: ClipboardList,
+    iconImage: "/images/qin-icon.svg",
+    previewImage: "/images/qin-preview.png",
+    secondaryImage: "/images/qin-search.png",
+    tags: ["多端采集", "Hybrid 检索", "知识图谱", "私有自托管"],
+    stack: [".NET 11", "Vue 3", "SQLite", "MCP"],
+    highlights: ["统一收纳网页、文档、音视频与多平台收藏", "支持 Hybrid / PageIndex / BM25 / 图数据库并行检索", "私有部署 + API Key + MCP 接入"],
+    points: [
+      { label: "统一采集入口", value: "浏览器扩展、分享入口、API 与手动导入全打通" },
+      { label: "多引擎检索", value: "关键词、语义向量、树推理与知识图谱并行召回" },
+      { label: "长期私有掌控", value: "原始快照与元数据全部落库自有服务器" },
     ],
   },
 ];

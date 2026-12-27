@@ -81,7 +81,7 @@ const matrixTracks = [
   { index: 0, label: "项目管理", title: "PM-Book", detail: "合同 · 需求 · 会议 · 工时" },
   { index: 1, label: "效率工具", title: "QuickLook Fast", detail: "空格即看 · 全平台离线" },
   { index: 2, label: "专注复盘", title: "Eyes-on-me", detail: "Rust 采集 · 实时监控墙" },
-  { index: 3, label: "生态工具", title: "PubFlow · ChatInsight · ClipCascade", detail: "自动发布 · 群聊日报 · 加密同步" },
+  { index: 3, label: "生态工具", title: "PubFlow · ChatInsight · ClipCascade · 秦王扫六合", detail: "自动发布 · 群聊日报 · 加密同步 · 知识库" },
 ];
 </script>
 

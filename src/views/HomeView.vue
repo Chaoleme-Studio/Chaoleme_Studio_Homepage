@@ -419,7 +419,7 @@ const contacts = [
               id="showcase-title"
               class="text-[clamp(28px,3.6vw,42px)] font-bold tracking-[-0.03em] leading-[1.22] text-[var(--stage-ink-1)]"
             >
-              一套克制设计，六款趁手工具
+              一套克制设计，七款趁手工具
             </h2>
             <p class="mt-2 text-sm text-[var(--stage-ink-2)] sm:text-[15px]">
               涵盖桌面实拍、主题皮肤渲染与跨端架构预览，点击上方标签自由切换查看每一款工具。
@@ -543,7 +543,7 @@ const contacts = [
           </article>
         </div>
 
-        <!-- Ecosystem 3 Products (with real crisp preview screenshots!) -->
+        <!-- Ecosystem 4 Products (3-column compact grid; 4th wraps cleanly below) -->
         <div class="mt-6 grid gap-6 md:grid-cols-3">
           <article
             v-for="item in ecosystemProducts"
